@@ -46,6 +46,7 @@ fn movement_matches_the_original_game() {
                 drift_speed: v[7],
                 born: v[8],
                 dissolve: 0.0,
+                rest_fade: 0.0,
                 width: 20.0,
                 ink: crate::Ink(0, 0, 0),
                 from_todo: v[9] == 1.0,

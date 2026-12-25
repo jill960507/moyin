@@ -48,6 +48,8 @@ pub struct Strand {
     pub(crate) born: f64,
     /// 消散程度，到 1 就消失。
     pub(crate) dissolve: f64,
+    /// 閒置時淡掉的程度，到 1 就消失，和收服造成的 `dissolve` 分開算。
+    pub(crate) rest_fade: f64,
     pub(crate) width: f64,
     pub(crate) ink: Ink,
     /// 是不是由完成的待辦化成的。
@@ -70,6 +72,7 @@ impl Strand {
             drift_speed: rng.random_range(DRIFT_SPEED),
             born: 0.0,
             dissolve: 0.0,
+            rest_fade: 0.0,
             width: rng.random_range(WIDTH),
             ink: INKS[rng.random_range(0..INKS.len())],
             from_todo: false,
@@ -116,7 +119,7 @@ impl Strand {
 
     /// 看得見的程度，從 0（看不見）到 1（最濃）。
     pub fn visibility(&self) -> f64 {
-        self.born * (1.0 - self.dissolve).max(0.0).powf(FADE_POWER)
+        self.born * (1.0 - self.dissolve).max(0.0).powf(FADE_POWER) * (1.0 - self.rest_fade)
     }
 
     /// 消散程度，從 0 到 1。
@@ -145,6 +148,21 @@ impl Strand {
 
     pub(crate) fn is_gone(&self) -> bool {
         self.dissolve >= DISSOLVED
+    }
+
+    /// 閒置時淡完了。這不算被收服。
+    pub(crate) fn has_faded(&self) -> bool {
+        self.rest_fade >= 1.0
+    }
+
+    /// 閒置時逐漸淡掉（`fading`），否則逐漸恢復。
+    pub(crate) fn rest(&mut self, dt: f64, fading: bool) {
+        let change = if fading {
+            dt / REST_FADE_SECONDS
+        } else {
+            -dt / REST_RECOVER_SECONDS
+        };
+        self.rest_fade = (self.rest_fade + change).clamp(0.0, 1.0);
     }
 
     /// 推進一格。`dt` 是秒數。

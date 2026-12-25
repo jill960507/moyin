@@ -3,7 +3,7 @@
 use std::panic::catch_unwind;
 
 use crate::tuning::MAX_DT;
-use crate::{Area, Edge, MAX_STRANDS, Node, Strand, World};
+use crate::{Area, Edge, MAX_STRANDS, Node, RESTING_STRANDS, Strand, World};
 
 const DT: f64 = 1.0 / 60.0;
 
@@ -318,4 +318,84 @@ fn a_crowded_world_starts_full_and_stays_full() {
     assert_eq!(world.strands().len(), 300);
     assert!(world.strands().iter().all(|s| s.nodes().len() >= 42));
     run(&mut world, 5.0, |w| assert_eq!(w.strands().len(), 300));
+}
+
+/// 閒置夠久，多出來的墨煙都淡完了。
+const REST_SECONDS: f64 = 80.0;
+
+#[test]
+fn resting_slowly_thins_the_smoke_without_counting_it_as_absorbed() {
+    let mut world = full_world(17, desktop());
+    world.set_resting(true);
+    // 剛進入閒置時不能突然少掉一大片。
+    run(&mut world, 3.0, |_| {});
+    assert_eq!(world.strands().len(), MAX_STRANDS);
+    let mut before = world.strands().len();
+    run(&mut world, REST_SECONDS, |w| {
+        let now = w.strands().len();
+        assert!(now <= before && now >= RESTING_STRANDS);
+        before = now;
+    });
+    assert_eq!(world.strands().len(), RESTING_STRANDS);
+    assert_eq!(world.absorbed(), 0);
+}
+
+#[test]
+fn resting_smoke_fades_without_a_visible_jump() {
+    let mut world = full_world(18, desktop());
+    world.set_resting(true);
+    let ink = |w: &World| w.strands().iter().map(Strand::visibility).sum::<f64>();
+    let mut before = ink(&world);
+    run(&mut world, REST_SECONDS, |w| {
+        let now = ink(w);
+        assert!(
+            (now - before).abs() < 0.05,
+            "一格之內從 {before} 變成 {now}"
+        );
+        before = now;
+    });
+}
+
+#[test]
+fn smoke_still_grows_up_to_the_resting_limit() {
+    let mut world = World::new(19, desktop());
+    world.set_resting(true);
+    let mut most = 0;
+    run(&mut world, REST_SECONDS, |w| {
+        most = most.max(w.strands().len());
+    });
+    assert_eq!(most, RESTING_STRANDS);
+    assert_eq!(world.strands().len(), RESTING_STRANDS);
+}
+
+#[test]
+fn waking_up_brings_back_fading_smoke_and_normal_spawning() {
+    let mut world = full_world(20, desktop());
+    world.set_resting(true);
+    run(&mut world, 3.0, |_| {});
+    let faintest = |w: &World| {
+        let all = w.strands().iter().map(Strand::visibility);
+        all.fold(1.0, f64::min)
+    };
+    assert!(faintest(&world) < 0.5);
+    world.set_resting(false);
+    run(&mut world, 1.5, |_| {});
+    assert_eq!(world.strands().len(), MAX_STRANDS);
+    assert_eq!(faintest(&world), 1.0);
+
+    world.set_resting(true);
+    run(&mut world, REST_SECONDS, |_| {});
+    world.set_resting(false);
+    assert_eq!(spawned_in(&mut world, 10.1), 4);
+}
+
+#[test]
+fn a_long_press_absorbs_everything_even_if_still_marked_as_resting() {
+    let mut world = full_world(21, desktop());
+    world.set_resting(true);
+    run(&mut world, 3.0, |_| {});
+    world.set_pressing(true);
+    run(&mut world, 10.0, |_| {});
+    assert_eq!(world.strands().len(), 0);
+    assert_eq!(world.absorbed(), MAX_STRANDS);
 }
