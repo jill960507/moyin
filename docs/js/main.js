@@ -20,12 +20,13 @@ const isWide = () => screen.W > 820;
 
 /** 卷軸以外的空間就是墨煙的範圍：寬螢幕在左邊，窄螢幕在上面。 */
 function computeArea(){
-  const r = scrollEl.getBoundingClientRect(), {W, H} = screen;
+  // offsetLeft／offsetTop 不受手機鍵盤或捲動造成的位移影響。
+  const {W, H} = screen;
   if (isWide()){
-    const w = Math.max(220, r.left - 12);
+    const w = Math.max(220, scrollEl.offsetLeft - 12);
     return {w, h: H, cx: w*0.5, cy: H*0.5};
   }
-  const h = Math.max(200, r.top - 6);
+  const h = Math.max(200, scrollEl.offsetTop - 6);
   return {w: W, h, cx: W*0.5, cy: h*0.54};
 }
 
@@ -59,12 +60,20 @@ async function start(){
     }, delay);
   };
   schedulePaper(0);
-  window.addEventListener('resize', () => {
+  const relayout = () => {
     area = resizeScreen();
     world.resize(area.w, area.h, area.cx, area.cy);
     R = world.heartRadius(); enso = buildEnso(R);
     schedulePaper(140);
-  });
+  };
+  window.addEventListener('resize', relayout);
+  // iPhone 上 resize 事件發生時，卷軸可能還在舊位置，算出的墨心會被卷軸蓋住。
+  // 所以主迴圈會定期核對版面，對不上就重算。
+  const layoutChanged = () => {
+    const now = computeArea();
+    return screen.W !== window.innerWidth || screen.H !== window.innerHeight
+        || Object.keys(now).some(key => now[key] !== area[key]);
+  };
 
   const scroll = createScroll({
     MAX_TASKS: maxTodos(),
@@ -124,7 +133,7 @@ async function start(){
                     G: world.gravity(), boost: world.boost(), holdTime, ringA, calmT});
 
     statusAcc += dt;
-    if (statusAcc > 0.25){ statusAcc = 0; updateStatus(); }
+    if (statusAcc > 0.25){ statusAcc = 0; updateStatus(); if (layoutChanged()) relayout(); }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(t => { last = t; frame(t); });

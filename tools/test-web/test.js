@@ -10,6 +10,8 @@ const ROOT = path.join(__dirname, '../..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
 const PAGES = { 原版: 'reference/zen-ink-scroll.html', 網頁版: 'docs/index.html' };
 const DESKTOP = { viewport: { width: 1280, height: 800 } };
+// iPhone SE 在 Claude app 裡看預覽時的大小。
+const SHORT_PHONE = { viewport: { width: 375, height: 593 }, hasTouch: true, isMobile: true };
 const PHONE = { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true };
 
 const args = process.argv.slice(2);
@@ -84,8 +86,61 @@ const TESTS = {
   },
 };
 
-async function open(browser, url, options) {
+/** 墨心附近有多少接近黑色的點。太極有一半是黑的，看不到墨心時會接近 0。 */
+const heartPixels = page => page.evaluate(() => {
+  const canvas = document.getElementById('ink'), k = canvas.width / canvas.clientWidth;
+  const top = document.getElementById('scroll').offsetTop;
+  const cx = canvas.clientWidth / 2, cy = (top - 6) * 0.54;
+  const { data } = canvas.getContext('2d').getImageData((cx - 30) * k, (cy - 30) * k, 60 * k, 60 * k);
+  let dark = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i] < 60) dark++;
+  return dark / (data.length / 4);
+});
+
+/** 只測網頁版：jill 用 iPhone 試玩時發現的問題。 */
+const WEB_ONLY_TESTS = {
+  async 矮的手機畫面看得到墨心和至少三件待辦(page) {
+    await page.waitForTimeout(2300);   // 等卷軸展開
+    assert.ok(await heartPixels(page) > 0.2, '看不到墨心');
+    const visible = await page.evaluate(() => {
+      const list = document.getElementById('list').getBoundingClientRect();
+      return [...document.querySelectorAll('li.task')]
+        .filter(li => li.getBoundingClientRect().bottom <= list.bottom + 1).length;
+    });
+    assert.ok(visible >= 3, `只看得到 ${visible} 件待辦`);
+  },
+  async 縮放時版面晚一步更新也看得到墨心(page) {
+    await page.setViewportSize({ width: 375, height: 1334 });
+    await page.waitForTimeout(400);
+    await page.setViewportSize({ width: 375, height: 593 });
+    await page.waitForTimeout(800);
+    assert.ok(await heartPixels(page) > 0.2, '看不到墨心');
+  },
+};
+
+/** 模擬 resize 事件發生時，卷軸的位置還是舊的。 */
+function delayLayoutOnResize() {
+  let rect = null, top = 0, stale = false;
+  const proto = Element.prototype, original = proto.getBoundingClientRect;
+  const offset = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetTop');
+  proto.getBoundingClientRect = function () {
+    return this.id === 'scroll' && stale ? rect : original.call(this);
+  };
+  Object.defineProperty(HTMLElement.prototype, 'offsetTop', {
+    get() { return this.id === 'scroll' && stale ? top : offset.get.call(this); },
+  });
+  setInterval(() => {
+    const el = document.getElementById('scroll');
+    if (el && !stale) { rect = original.call(el); top = offset.get.call(el); }
+  }, 50);
+  window.addEventListener('resize', () => { stale = true; }, true);
+  // 這個計時器排在頁面自己的 resize 處理之後，才恢復正確的位置。
+  window.addEventListener('resize', () => setTimeout(() => { stale = false; }), true);
+}
+
+async function open(browser, url, options, initScript) {
   const context = await browser.newContext(options);
+  if (initScript) await context.addInitScript(initScript);
   const page = await context.newPage();
   page.setDefaultTimeout(30000);
   const errors = [];
@@ -134,22 +189,28 @@ async function testPerf(browser, base) {
   const base = `http://127.0.0.1:${server.address().port}/`;
   const browser = await chromium.launch();
   let failed = 0;
+  const run = async (version, name, test, options, initScript) => {
+    let game;
+    try {
+      game = await open(browser, base + PAGES[version], options, initScript);
+      await test(game.page);
+      assert.deepEqual(game.errors, []);
+      console.log(`通過　${version}　${name}`);
+    } catch (err) {
+      failed++;
+      console.log(`失敗　${version}　${name}\n${err.message}`);
+    }
+    await game?.close();
+  };
   const perfOnly = args.includes('--perf');
-  for (const [name, test] of Object.entries(perfOnly ? {} : TESTS)) {
-    // 原版和網頁版同時跑，省一半時間。
-    await Promise.all(Object.entries(PAGES).map(async ([version, file]) => {
-      let game;
-      try {
-        game = await open(browser, base + file, name.startsWith('手機') ? PHONE : DESKTOP);
-        await test(game.page);
-        assert.deepEqual(game.errors, []);
-        console.log(`通過　${version}　${name}`);
-      } catch (err) {
-        failed++;
-        console.log(`失敗　${version}　${name}\n${err.message}`);
-      }
-      await game?.close();
-    }));
+  if (!perfOnly) {
+    await Promise.all(Object.entries(WEB_ONLY_TESTS).map(([name, test]) =>
+      run('網頁版', name, test, SHORT_PHONE, delayLayoutOnResize)));
+    for (const [name, test] of Object.entries(TESTS)) {
+      // 原版和網頁版同時跑，省一半時間。
+      const options = name.startsWith('手機') ? PHONE : DESKTOP;
+      await Promise.all(Object.keys(PAGES).map(version => run(version, name, test, options)));
+    }
   }
   if (perfOnly) await testPerf(browser, base);
   else if (shots) await takeShots(browser, base);
