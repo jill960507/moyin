@@ -68,7 +68,7 @@ export function createScroll({MAX_TASKS, canAdd, onRelease}){
     countEl.textContent = `${tasks.length} / ${MAX_TASKS}`;
     countEl.classList.toggle('full', full);
     doneEl.textContent = tasks.filter(t => t.done).length;
-    inputEl.placeholder = full ? '卷已滿，請先圓滿舊課' : '今日欲修何事……';
+    inputEl.placeholder = full ? '卷已滿，先了舊課' : '今日欲修何事……';
     emptyEl.classList.toggle('show', tasks.length === 0);
   }
 
