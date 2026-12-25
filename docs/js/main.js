@@ -2,19 +2,18 @@
 
 import init, { InkWorld, canAddTodo, maxTodos, strandFields } from '../pkg/ink_web.js';
 import { buildPaper } from './paper.js';
-import { SMOKE_SCALE, drawSmoke, strandReader } from './smoke.js';
+import { drawSmoke, strandReader } from './smoke.js';
 import { HOLD_CLEAR, buildEnso, drawHeart } from './heart.js';
 import { createScroll } from './scroll.js';
 import { setupPace } from './pace.js';
 
 const canvas = document.getElementById('ink');
-const smoke = document.createElement('canvas');
 const paper = document.createElement('canvas');
 const scrollEl = document.getElementById('scroll');
 const nThought = document.getElementById('nThought');
 const nAbsorbed = document.getElementById('nAbsorbed');
 const hintEl = document.getElementById('hint');
-const screen = { ctx: canvas.getContext('2d'), smoke, sctx: smoke.getContext('2d'), W: 0, H: 0, DPR: 1 };
+const screen = { ctx: canvas.getContext('2d'), W: 0, H: 0, DPR: 1 };
 const isWide = () => screen.W > 820;
 
 /* ---------- 尺寸與版面 ---------- */
@@ -36,8 +35,6 @@ function resizeScreen(){
   const DPR = Math.min(window.devicePixelRatio || 1, 2);
   Object.assign(screen, {W, H, DPR});
   canvas.width = Math.round(W*DPR); canvas.height = Math.round(H*DPR);
-  smoke.width = Math.max(1, Math.round(W*SMOKE_SCALE));
-  smoke.height = Math.max(1, Math.round(H*SMOKE_SCALE));
   return computeArea();
 }
 
