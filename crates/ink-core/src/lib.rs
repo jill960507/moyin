@@ -8,7 +8,7 @@ mod tuning;
 mod world;
 
 pub use strand::{Ink, Node, Strand};
-pub use tuning::MAX_STRANDS;
+pub use tuning::{MAX_STRANDS, RESTING_STRANDS};
 pub use world::{Area, Edge, World};
 
 #[cfg(test)]

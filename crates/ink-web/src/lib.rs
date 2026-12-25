@@ -71,6 +71,12 @@ impl InkWorld {
         self.world.set_spawn_interval(seconds);
     }
 
+    /// 進入或結束閒置，閒置時墨煙會少一點。
+    #[wasm_bindgen(js_name = setResting)]
+    pub fn set_resting(&mut self, resting: bool) {
+        self.world.set_resting(resting);
+    }
+
     pub fn resize(&mut self, width: f64, height: f64, cx: f64, cy: f64) {
         self.world.set_area(area(width, height, cx, cy));
     }
