@@ -126,6 +126,13 @@ export class InkWorld {
         wasm.inkworld_setPressing(this.__wbg_ptr, pressing);
     }
     /**
+     * 進入或結束閒置，閒置時墨煙會少一點。
+     * @param {boolean} resting
+     */
+    setResting(resting) {
+        wasm.inkworld_setResting(this.__wbg_ptr, resting);
+    }
+    /**
      * @param {number} seconds
      */
     setSpawnInterval(seconds) {

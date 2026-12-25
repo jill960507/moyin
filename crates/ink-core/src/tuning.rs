@@ -188,6 +188,16 @@ pub(crate) const WARM_UP_STEPS: usize = 320;
 pub(crate) const WARM_UP_DT: f64 = 1.0 / 60.0;
 pub(crate) const OPENING_BORN: f64 = 0.15;
 
+// ---- 閒置（原版沒有）----
+
+/// 閒置時最多留幾縷墨煙。墨煙越少，每一格要畫的東西越少，也就越省電。
+pub const RESTING_STRANDS: usize = 14;
+/// 閒置時多出來的墨煙一次淡掉幾縷、每批花幾秒。慢慢來，看起來才像自然散去。
+pub(crate) const REST_FADING_AT_ONCE: usize = 3;
+pub(crate) const REST_FADE_SECONDS: f64 = 5.0;
+/// 結束閒置時，還沒淡完的墨煙要幾秒恢復原本的濃淡。
+pub(crate) const REST_RECOVER_SECONDS: f64 = 1.0;
+
 // ---- 效能測試（原版沒有）----
 
 /// 預演幾格，讓每縷墨煙都長到最多節點。

@@ -8,6 +8,7 @@ import { inkText } from './brush.js';
 import { HOLD_CLEAR, buildHeart, drawHeart } from './heart.js';
 import { createScroll } from './scroll.js';
 import { setupPace } from './pace.js';
+import { watchRest } from './rest.js';
 
 const canvas = document.getElementById('ink');
 const paper = document.createElement('canvas');
@@ -126,11 +127,20 @@ async function start(){
 
   /* ---------- 主迴圈 ---------- */
   let last = performance.now(), statusAcc = 0, ringA = 0, calmT = 0;
+  const rest = watchRest();
 
   function frame(now){
+    requestAnimationFrame(frame);
+    // 長按時手指可能完全不動，但還是在操作。
+    const resting = !holding && rest.isResting(now);
+    if (resting && !rest.isDue(now - last)) return;
+
     const dt = Math.min(0.05, Math.max(0, (now - last)/1000));
     last = now;
-    world.step(dt);
+    world.setResting(resting);
+    // 閒置時一格的時間是平常的兩倍，分兩步算，墨煙的動作才會和平常一樣。
+    if (resting){ world.step(dt/2); world.step(dt/2); }
+    else world.step(dt);
 
     const holdTime = world.pressTime();
     ringA += ((holding ? 1 : 0) - ringA) * Math.min(1, dt*6);
@@ -148,7 +158,6 @@ async function start(){
 
     statusAcc += dt;
     if (statusAcc > 0.25){ statusAcc = 0; updateStatus(); if (layoutChanged()) relayout(); }
-    requestAnimationFrame(frame);
   }
   requestAnimationFrame(t => { last = t; frame(t); });
 }

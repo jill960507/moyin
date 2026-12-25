@@ -68,6 +68,8 @@ pub struct World {
     /// 每隔幾秒滋生一縷墨煙。
     spawn_interval: f64,
     pressing: bool,
+    /// 沒有人在操作，墨煙少一點以省電。
+    resting: bool,
     /// 這次長按持續了幾秒。
     press_time: f64,
     gravity: f64,
@@ -104,6 +106,7 @@ impl World {
             since_spawn: 0.0,
             spawn_interval: SPAWN_INTERVAL,
             pressing: false,
+            resting: false,
             press_time: 0.0,
             gravity: 0.0,
             boost: 0.0,
@@ -179,6 +182,26 @@ impl World {
         }
     }
 
+    /// 進入（`true`）或結束（`false`）閒置。閒置時多出來的墨煙會慢慢淡掉，
+    /// 只留 [`RESTING_STRANDS`] 縷；結束後照平常的速度再滋生回來。
+    pub fn set_resting(&mut self, resting: bool) {
+        self.resting = resting;
+    }
+
+    /// 長按就是在操作，不算閒置。
+    fn is_resting(&self) -> bool {
+        self.resting && !self.pressing
+    }
+
+    /// 現在有這麼多縷墨煙時就不再滋生。
+    fn current_limit(&self) -> usize {
+        if self.is_resting() {
+            self.limit.min(RESTING_STRANDS)
+        } else {
+            self.limit
+        }
+    }
+
     /// 推進 `dt` 秒。負數、NaN 和無限大都當作 0，太大的值會縮到 0.05 秒。
     pub fn step(&mut self, dt: f64) {
         let dt = if dt.is_finite() {
@@ -195,18 +218,19 @@ impl World {
         }
         if self.since_spawn >= self.spawn_interval {
             self.since_spawn = 0.0;
-            if self.strands.len() < self.limit {
+            if self.strands.len() < self.current_limit() {
                 self.spawn();
             }
         }
 
         self.move_strands(dt);
+        self.fade_extra_strands(dt);
         let absorbed = &mut self.absorbed;
         self.strands.retain(|strand| {
             if strand.is_gone() && !strand.is_from_todo() {
                 *absorbed += 1;
             }
-            !strand.is_gone()
+            !strand.is_gone() && !strand.has_faded()
         });
     }
 
@@ -266,6 +290,26 @@ impl World {
         } else {
             self.gravity -= self.gravity * (dt * GRAVITY_FALL).min(1.0);
             self.boost *= (1.0 - dt * BOOST_FALL).max(0.0);
+        }
+    }
+
+    /// 閒置時從最早的墨煙開始淡掉，一次幾縷，直到剩下的不超過上限。
+    /// 待辦化成的墨煙自己會消散，所以不算在內。
+    fn fade_extra_strands(&mut self, dt: f64) {
+        let resting = self.is_resting();
+        let limit = self.current_limit();
+        let thoughts = self.strands.iter_mut().filter(|s| !s.is_from_todo());
+        let mut thoughts: Vec<_> = thoughts.collect();
+        let extra = if resting {
+            thoughts
+                .len()
+                .saturating_sub(limit)
+                .min(REST_FADING_AT_ONCE)
+        } else {
+            0
+        };
+        for (i, strand) in thoughts.iter_mut().enumerate() {
+            strand.rest(dt, i < extra);
         }
     }
 

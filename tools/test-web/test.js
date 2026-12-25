@@ -152,6 +152,41 @@ const WEB_ONLY_TESTS = {
   },
 };
 
+/** 數 `seconds` 秒內畫了幾格，換算成每秒幾格。同一次螢幕更新裡畫幾次都算一格。 */
+const drawnPerSecond = (page, seconds) => page.evaluate(async seconds => {
+  const proto = CanvasRenderingContext2D.prototype, original = proto.drawImage;
+  let drawn = false, frames = 0;
+  proto.drawImage = function (...args) {
+    if (this.canvas.id === 'ink') drawn = true;
+    return original.apply(this, args);
+  };
+  const start = performance.now();
+  while (performance.now() - start < seconds * 1000) {
+    await new Promise(requestAnimationFrame);
+    if (drawn) frames++;
+    drawn = false;
+  }
+  proto.drawImage = original;
+  return frames / seconds;
+}, seconds);
+
+/** 閒置 20 秒後變慢、墨煙變少，一操作就恢復。 */
+WEB_ONLY_TESTS.閒置時省電而且一操作就恢復 = async page => {
+  const count = async id => Number(await text(page, id));
+  await page.focus('#pace');
+  await page.keyboard.press('End');
+  await page.waitForTimeout(17000);
+  const crowded = await count('nThought');
+  assert.ok(crowded >= 30, `還沒閒置就只有 ${crowded} 縷`);
+  await page.waitForFunction(() => Number(document.getElementById('nThought').textContent) <= 33);
+  const resting = await drawnPerSecond(page, 2);
+  assert.ok(resting > 20 && resting < 32, `閒置時每秒 ${resting} 格`);
+  assert.equal(await count('nAbsorbed'), 0);
+  await page.mouse.move(100, 100);
+  const awake = await drawnPerSecond(page, 2);
+  assert.ok(awake > resting * 1.4, `操作後每秒 ${awake} 格，閒置時 ${resting} 格`);
+};
+
 /** 墨心圖和題字是 brush.js 算出來的，確認有描上去，而且文字還讀得到。 */
 WEB_ONLY_TESTS.題字描成筆墨後文字還在 = async page => {
   await page.waitForSelector('.title h1.inked canvas');
