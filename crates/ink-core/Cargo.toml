@@ -1,0 +1,9 @@
+[package]
+name = "ink-core"
+description = "墨煙核心：純運算，不畫圖"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
