@@ -7,8 +7,10 @@ use crate::Ink;
 
 // ---- 基本設定（原版「基本設定」，191–192 行）----
 
-/// 每隔幾秒滋生一縷墨煙（`SPAWN_INTERVAL`）。
+/// 預設每隔幾秒滋生一縷墨煙（`SPAWN_INTERVAL`）。
 pub(crate) const SPAWN_INTERVAL: f64 = 2.5;
+/// 滋生間隔可以調整的範圍，單位是秒（原版沒有，固定是 2.5 秒）。
+pub(crate) const SPAWN_INTERVAL_RANGE: std::ops::RangeInclusive<f64> = 0.5..=10.0;
 /// 畫面上最多同時存在幾縷墨煙（`MAX_WISPS`）。
 pub const MAX_STRANDS: usize = 42;
 

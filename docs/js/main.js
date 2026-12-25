@@ -7,6 +7,7 @@ import { ageScroll } from './aging.js';
 import { inkText } from './brush.js';
 import { HOLD_CLEAR, buildHeart, drawHeart } from './heart.js';
 import { createScroll } from './scroll.js';
+import { setupPace } from './pace.js';
 
 const canvas = document.getElementById('ink');
 const paper = document.createElement('canvas');
@@ -87,6 +88,7 @@ async function start(){
         || Object.keys(now).some(key => now[key] !== area[key]);
   };
 
+  setupPace(world);
   const scroll = createScroll({
     MAX_TASKS: maxTodos(),
     canAdd: canAddTodo,
