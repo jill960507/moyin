@@ -19,7 +19,7 @@
 | crate | 負責 | 依賴 |
 | --- | --- | --- |
 | ink-core | 墨煙節點、流場、自動滋生、長按引力、生命週期。純運算，不畫圖 | 只用 rand（固定 seed） |
-| scroll-types | 待辦資料型別和規則（最多 10 筆、完成狀態） | serde |
+| scroll-types | 待辦資料型別和規則（最多 30 筆、完成狀態） | serde |
 | ink-web | 把 ink-core 編成 wasm，給原本的 Canvas 畫 | ink-core、scroll-types、wasm-bindgen |
 | ink-desktop | 用 macroquad 畫同一個 ink-core | ink-core、scroll-types、macroquad |
 | scroll-api | 待辦卷軸的後端 | scroll-types、axum、sqlx（SQLite） |
@@ -47,7 +47,7 @@
 
 - **交付：** 用 wasm-bindgen 匯出 `World`；JS 每一格呼叫 `step()`，再讀取節點座標陣列（Float32Array，不複製）畫貝茲曲線。卷軸和其餘畫面沿用原版。
 - **驗收：**
-  - 原版的功能都還在：自動滋生、長按收服、收服已完成的待辦、卷軸上限 10 筆。
+  - 原版的功能都還在：自動滋生、長按收服、收服已完成的待辦、卷軸上限 30 筆（原版是 10 筆）。
   - 做一個效能頁：同樣維持 60fps，原版 JS 和 wasm 版各撐得住幾縷墨煙。
   - 用 `scripts/build-web.sh` 建好放進 docs/，並用手機打開過（用 Claude 的私人預覽頁測，不經過 Actions）。
 - **學到：** wasm-pack、wasm-bindgen、Rust 和 JS 怎麼共用記憶體。
@@ -62,7 +62,7 @@
 
 ## P4 scroll-api（卷軸後端）
 
-- **交付：** scroll-types 定義 `Todo`，「最多 10 筆」寫在型別或建構函式裡，不靠前端檢查；axum 提供 GET、POST、PATCH、DELETE `/todos`，資料存在 SQLite。
+- **交付：** scroll-types 定義 `Todo`，「最多 30 筆」寫在型別或建構函式裡，不靠前端檢查；axum 提供 GET、POST、PATCH、DELETE `/todos`，資料存在 SQLite。
 - **驗收測試：** 用記憶體內的 SQLite 跑整合測試，涵蓋新增、完成、刪除，以及第 11 筆一定會被擋下。
 - **學到：** async 和 tokio、自訂錯誤型別、serde、sqlx。這一段跟 ticket-duel 最接近。
 
@@ -83,7 +83,7 @@
 
 - **先建驗證迴圈：** 每個階段都先寫測試或效能頁，再寫實作。
 - **錯一次就補一道檢查：** Codex 審出的問題，盡量改寫成測試，不要只加一條提示。
-- **把檢查集中在邊界：** 核心只管規則；「最多 10 筆」放在型別裡，前端和後端都不用各自檢查。
+- **把檢查集中在邊界：** 核心只管規則；「最多 30 筆」放在型別裡，前端和後端都不用各自檢查。
 - **學習紀錄：** 每個 PR 寫下這一步學到的 Rust 觀念。
 
 ## 還要你決定

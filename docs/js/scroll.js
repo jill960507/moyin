@@ -1,4 +1,4 @@
-// 卷軸待辦清單，行為和原版相同（只改了用詞和直書的捲動），也沿用同一個 localStorage 鍵。
+// 卷軸待辦清單，行為和原版相同（只改了用詞、直書的捲動、上限和預設項目），也沿用同一個 localStorage 鍵。
 // 「最多幾筆」由 Rust 的 scroll-types 決定，從參數傳進來。
 
 const STORE_KEY = 'zen-ink-scroll-tasks-v1';
@@ -16,13 +16,10 @@ export function createScroll({MAX_TASKS, canAdd, onRelease}){
   const inputEl = document.getElementById('taskInput');
   const toastEl = document.getElementById('toast');
 
+  // 第一次打開時的參考。第二件預設已完成，長按就能看到它化煙。
   const DEFAULTS = [
-    '晨起靜坐，觀息十五分鐘',
-    '抄寫《心經》一遍',
-    '泡一壺茶，專注品其香',
-    '午後散步，看一片落葉',
     '整理書案，物歸其位',
-    '睡前寫下三件感恩之事'
+    '飲水一盞，潤身靜心'
   ];
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 

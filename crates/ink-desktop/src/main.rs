@@ -18,6 +18,6 @@ mod tests {
 
     #[test]
     fn banner_uses_shared_limits() {
-        assert_eq!(banner(), "靜心墨引桌面版：墨煙上限 42 縷，卷軸上限 10 筆");
+        assert_eq!(banner(), "靜心墨引桌面版：墨煙上限 42 縷，卷軸上限 30 筆");
     }
 }

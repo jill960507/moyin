@@ -103,14 +103,19 @@ async fn todo_can_be_deleted_and_its_id_is_not_reused() {
 }
 
 #[tokio::test]
-async fn eleventh_todo_is_rejected() {
+async fn todo_beyond_the_limit_is_rejected() {
     let app = new_app().await;
     fill(&app).await;
     let before = list(&app).await;
 
-    let (status, body) = add(&app, "第十一件").await;
+    let (status, body) = add(&app, "多一件").await;
     assert_eq!(status, StatusCode::CONFLICT);
-    assert!(body["error"].as_str().unwrap().contains("10"));
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains(&MAX_TODOS.to_string())
+    );
     assert_eq!(list(&app).await, before);
 }
 

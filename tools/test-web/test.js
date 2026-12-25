@@ -8,7 +8,11 @@ const { chromium } = require('playwright');
 
 const ROOT = path.join(__dirname, '../..');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
-const PAGES = { 原版: 'reference/zen-ink-scroll.html', 網頁版: 'docs/index.html' };
+// limit 是卷軸上限，defaults 是第一次打開時有幾件待辦（其中一件已完成）。
+const PAGES = {
+  原版: { file: 'reference/zen-ink-scroll.html', limit: 10, defaults: 6 },
+  網頁版: { file: 'docs/index.html', limit: 30, defaults: 2 },
+};
 const DESKTOP = { viewport: { width: 1280, height: 800 } };
 // iPhone SE 在 Claude app 裡看預覽時的大小。
 const SHORT_PHONE = { viewport: { width: 375, height: 593 }, hasTouch: true, isMobile: true };
@@ -22,18 +26,26 @@ const waitText = (page, id, value) =>
   page.waitForFunction(([id, value]) => document.getElementById(id).textContent === value, [id, value]);
 const press = async page => { await page.mouse.move(200, 200); await page.mouse.down(); };
 
+/** 新增 `count` 件待辦：功課 1、功課 2…… */
+async function addTodos(page, count) {
+  for (let i = 1; i <= count; i++) {
+    await page.fill('#taskInput', `功課 ${i}`);
+    await page.press('#taskInput', 'Enter');
+  }
+}
+
 /** 每個測試都用全新的瀏覽器資料，互不影響。 */
 const TESTS = {
   async 墨煙會自動滋生(page) {
     assert.equal(await text(page, 'nThought'), '5');
     await page.waitForFunction(() => Number(document.getElementById('nThought').textContent) >= 7);
   },
-  async 長按收服所有墨煙和已完成的待辦(page) {
-    assert.equal(await text(page, 'count'), '6 / 10');
+  async 長按收服所有墨煙和已完成的待辦(page, { limit, defaults }) {
+    assert.equal(await text(page, 'count'), `${defaults} / ${limit}`);
     assert.equal(await text(page, 'doneCount'), '1');
     await press(page);
     await waitText(page, 'nThought', '0');
-    await waitText(page, 'count', '5 / 10');
+    await waitText(page, 'count', `${defaults - 1} / ${limit}`);
     assert.equal(await text(page, 'doneCount'), '0');
     assert.match(await text(page, 'toast'), /已將 1 件圓滿之事化煙收服/);
     // 待辦化成的墨煙不算進已收服。
@@ -43,31 +55,30 @@ const TESTS = {
     await page.mouse.up();
     await waitText(page, 'nThought', '1');
   },
-  async 短按不會收走待辦(page) {
+  async 短按不會收走待辦(page, { limit, defaults }) {
     await press(page);
     await page.waitForTimeout(400);
     await page.mouse.up();
     await page.waitForTimeout(1200);
-    assert.equal(await text(page, 'count'), '6 / 10');
+    assert.equal(await text(page, 'count'), `${defaults} / ${limit}`);
   },
-  async 卷軸最多十筆而且重新整理後還在(page) {
-    const add = async name => { await page.fill('#taskInput', name); await page.press('#taskInput', 'Enter'); };
-    for (const name of ['七', '八', '九', '十']) await add(name);
-    assert.equal(await text(page, 'count'), '10 / 10');
-    await add('十一');
-    assert.equal(await text(page, 'count'), '10 / 10');
-    assert.equal(await page.locator('li.task').count(), 10);
-    assert.match(await text(page, 'toast'), /最多容納 10 事/);
+  async 卷軸滿了就不能再加而且重新整理後還在(page, { limit, defaults }) {
+    await addTodos(page, limit - defaults);
+    assert.equal(await text(page, 'count'), `${limit} / ${limit}`);
+    await addTodos(page, 1);
+    assert.equal(await text(page, 'count'), `${limit} / ${limit}`);
+    assert.equal(await page.locator('li.task').count(), limit);
+    assert.ok((await text(page, 'toast')).includes(`最多容納 ${limit} 事`));
     await page.reload();
-    assert.equal(await text(page, 'count'), '10 / 10');
-    assert.equal(await page.locator('li.task').last().locator('.txt').textContent(), '十');
+    assert.equal(await text(page, 'count'), `${limit} / ${limit}`);
+    assert.equal(await page.locator('li.task').last().locator('.txt').textContent(), `功課 ${limit - defaults}`);
   },
-  async 可以完成和刪除待辦(page) {
+  async 可以完成和刪除待辦(page, { limit, defaults }) {
     await page.locator('li.task .check').first().click();
     assert.equal(await text(page, 'doneCount'), '2');
     await page.locator('li.task').first().hover();
     await page.locator('li.task .del').first().click();
-    assert.equal(await text(page, 'count'), '5 / 10');
+    assert.equal(await text(page, 'count'), `${defaults - 1} / ${limit}`);
     assert.equal(await text(page, 'doneCount'), '1');
   },
   async 視窗改變大小後仍能長按收服(page) {
@@ -76,11 +87,11 @@ const TESTS = {
     await press(page);
     await waitText(page, 'nThought', '0');
   },
-  async 手機尺寸觸控長按(page) {
+  async 手機尺寸觸控長按(page, { limit, defaults }) {
     const touch = await page.context().newCDPSession(page);
     await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 195, y: 200 }] });
     await waitText(page, 'nThought', '0');
-    await waitText(page, 'count', '5 / 10');
+    await waitText(page, 'count', `${defaults - 1} / ${limit}`);
     await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await waitText(page, 'nThought', '1');
   },
@@ -99,13 +110,15 @@ const heartPixels = page => page.evaluate(() => {
 
 /** 只測網頁版：手機版面的問題，以及原版沒有的功能。 */
 const WEB_ONLY_TESTS = {
-  async 矮的手機畫面看得到墨心和至少三件待辦(page) {
+  async 矮的手機畫面看得到墨心和至少三件待辦(page, { defaults }) {
+    await addTodos(page, 3 - defaults);
     await page.waitForTimeout(2300);   // 等卷軸展開
     assert.ok(await heartPixels(page) > 0.2, '看不到墨心');
     const visible = await page.evaluate(() => {
       const list = document.getElementById('list').getBoundingClientRect();
       return [...document.querySelectorAll('li.task')]
-        .filter(li => li.getBoundingClientRect().bottom <= list.bottom + 1).length;
+        .map(li => li.getBoundingClientRect())
+        .filter(item => item.top >= list.top - 1 && item.bottom <= list.bottom + 1).length;
     });
     assert.ok(visible >= 3, `只看得到 ${visible} 件待辦`);
   },
@@ -158,24 +171,52 @@ WEB_ONLY_TESTS.題字描成筆墨後文字還在 = async page => {
   }
 };
 
-/** 寬螢幕的項目是直書，第十筆要捲到左邊才看得到。 */
-WEB_ONLY_TESTS.直書時新項目看得到也捲得回去 = async page => {
+const isInside = (page, nth) => page.waitForFunction(nth => {
+  const list = document.getElementById('list').getBoundingClientRect();
+  const item = [...document.querySelectorAll('li.task')].at(nth).getBoundingClientRect();
+  return item.left >= list.left - 1 && item.right <= list.right + 1
+      && item.top >= list.top - 1 && item.bottom <= list.bottom + 1;
+}, nth);
+
+/** 寬螢幕的項目是直書，後面的要捲到左邊才看得到。 */
+WEB_ONLY_TESTS.直書寫滿時新項目看得到也捲得回去 = async (page, { limit, defaults }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForTimeout(2300);
-  for (const name of ['七', '八', '九', '這一件的字數比較多會折成兩行才寫得完整件事情']) {
-    await page.fill('#taskInput', name);
-    await page.click('#addForm button');
-  }
-  const inside = nth => page.waitForFunction(nth => {
-    const list = document.getElementById('list').getBoundingClientRect();
-    const item = [...document.querySelectorAll('li.task')].at(nth).getBoundingClientRect();
-    return item.left >= list.left - 1 && item.right <= list.right + 1 && item.bottom <= list.bottom + 1;
-  }, nth);
-  await inside(-1);
-  if (shots) await page.screenshot({ path: path.join(shots, '直書十筆.png') });
+  await addTodos(page, limit - defaults - 1);
+  await page.fill('#taskInput', '這一件的字數比較多會折成兩行才寫得完整件事情');
+  await page.click('#addForm button');
+  await isInside(page, -1);
+  if (shots) await page.screenshot({ path: path.join(shots, '直書寫滿.png') });
   await page.locator('#list').hover();
-  await page.mouse.wheel(0, -2000);
-  await inside(0);
+  await page.mouse.wheel(0, -5000);
+  await isInside(page, 0);
+};
+
+/** 手機是橫書，用手指滑動。 */
+WEB_ONLY_TESTS.手機寫滿時新項目看得到也滑得回去 = async (page, { limit, defaults }) => {
+  await page.waitForTimeout(2300);
+  await addTodos(page, limit - defaults);
+  await isInside(page, -1);
+  if (shots) await page.screenshot({ path: path.join(shots, '手機寫滿.png') });
+  const box = await page.locator('#list').boundingBox();
+  const touch = await page.context().newCDPSession(page);
+  await touch.send('Input.synthesizeScrollGesture', {
+    x: box.x + box.width / 2, y: box.y + box.height / 2, yDistance: 5000, speed: 5000, gestureSourceType: 'touch',
+  });
+  await isInside(page, 0);
+};
+
+/** 三十件待辦會化成六十縷墨煙，要陸續飄出來，不能一口氣擠在畫面上。 */
+WEB_ONLY_TESTS.寫滿又全部完成時可以一次收服 = async (page, { limit, defaults }) => {
+  await addTodos(page, limit - defaults);
+  await page.evaluate(() => document.querySelectorAll('li.task:not(.done) .check').forEach(check => check.click()));
+  assert.equal(await text(page, 'doneCount'), String(limit));
+  await page.mouse.move(180, 150);
+  await page.mouse.down();
+  await waitText(page, 'count', `0 / ${limit}`);
+  await page.waitForFunction(() => !document.querySelector('li.task'));
+  await page.mouse.up();
+  assert.ok(await page.isVisible('#empty.show'));
 };
 
 /** 模擬 resize 事件發生時，卷軸的位置還是舊的。 */
@@ -213,7 +254,7 @@ async function open(browser, url, options, initScript) {
 /** 兩版在同樣的時間點各拍一張：開場、長按中。 */
 async function takeShots(browser, base) {
   fs.mkdirSync(shots, { recursive: true });
-  for (const [name, file] of Object.entries(PAGES)) {
+  for (const [name, { file }] of Object.entries(PAGES)) {
     for (const [size, options] of Object.entries({ 桌面: DESKTOP, 手機: PHONE })) {
       const { page, close } = await open(browser, base + file, options);
       await page.waitForTimeout(3500);
@@ -293,8 +334,8 @@ async function testPerf(browser, base) {
   const run = async (version, name, test, options, initScript) => {
     let game;
     try {
-      game = await open(browser, base + PAGES[version], options, initScript);
-      await test(game.page);
+      game = await open(browser, base + PAGES[version].file, options, initScript);
+      await test(game.page, PAGES[version]);
       assert.deepEqual(game.errors, []);
       console.log(`通過　${version}　${name}`);
     } catch (err) {
