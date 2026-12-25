@@ -1,12 +1,13 @@
 // 網頁版的進入點。墨煙怎麼動由 Rust（wasm）決定，這裡負責版面、輸入和畫圖。
 
-import init, { InkWorld, canAddTodo, maxTodos, strandFields } from '../pkg/ink_web.js';
+import init, { InkWorld, strandFields } from '../pkg/ink_web.js';
 import { buildPaper } from './paper.js';
 import { drawSmoke, strandReader } from './smoke.js';
 import { ageScroll } from './aging.js';
 import { inkText } from './brush.js';
 import { HOLD_CLEAR, buildHeart, drawHeart } from './heart.js';
 import { createScroll } from './scroll.js';
+import { startSync } from './sync.js';
 import { setupPace } from './pace.js';
 import { watchRest } from './rest.js';
 
@@ -95,12 +96,11 @@ async function start(){
 
   setupPace(world);
   const scroll = createScroll({
-    MAX_TASKS: maxTodos(),
-    canAdd: canAddTodo,
     canRelease: () => world.total() - world.thoughts() < MAX_TODO_SMOKE,
     onRelease: rect => isWide() ? world.releaseTodoFromRight(rect.top + rect.height/2)
                                 : world.releaseTodoFromBottom(rect.left + rect.width/2),
   });
+  startSync(scroll);
 
   /* ---------- 長按互動 ---------- */
   let holding = false, clearedThisPress = false, calmShown = false;

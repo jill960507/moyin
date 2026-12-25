@@ -9,7 +9,9 @@
 
 P2：網頁版可以玩了。墨煙怎麼動由 Rust 編成的 wasm 計算，墨煙的樣子照原版，但暈染改成共用小圖放大，不再逐縷做模糊。題字和中心太極改成毛筆字體和筆墨風格（`docs/js/brush.js`），卷軸改成破舊的古卷（`docs/js/aging.js`）。
 
-P4：待辦卷軸的後端 `scroll-api` 可以單獨執行了，還沒有和網頁版連線（那是 P5）。
+P4：待辦卷軸的後端 `scroll-api` 可以單獨執行了。
+
+P5：網頁版會和本機的後端同步待辦，後端沒開時照常存在瀏覽器裡。桌面版的同步還沒做。規則和試用方法在 [docs/sync.md](docs/sync.md)。
 
 `ink-desktop` 仍是骨架，macroquad 等用到的階段再加。
 
@@ -51,7 +53,7 @@ scripts/build-web.sh
 想在自己的電腦上看，要經過一個本機伺服器，直接點開檔案不行，因為瀏覽器不讓本機檔案載入 wasm：
 
 ```bash
-python3 -m http.server -d docs
+python3 -m http.server 8000 --bind 127.0.0.1 -d docs
 ```
 
 然後打開 <http://localhost:8000>。
@@ -62,7 +64,7 @@ python3 -m http.server -d docs
 cargo run -p scroll-api
 ```
 
-預設在 <http://127.0.0.1:3000/todos>，只有同一台電腦連得到；資料存在目前資料夾的 `moyin.db`。可以用環境變數 `MOYIN_ADDR` 和 `MOYIN_DB` 改掉。
+預設在 <http://127.0.0.1:3000/todos>，只有同一台電腦連得到；資料存在目前資料夾的 `moyin.db`。可以用環境變數 `MOYIN_ADDR` 和 `MOYIN_DB` 改掉，但位址只能是本機的。
 
 | 請求 | 用途 | 成功 | 可能的錯誤 |
 | --- | --- | --- | --- |
@@ -70,6 +72,7 @@ cargo run -p scroll-api
 | `POST /todos`，內容 `{"text":"抄寫心經"}` | 新增一筆 | 201 | 409 卷軸已滿、422 內容空白或超過 24 字 |
 | `PATCH /todos/{id}`，內容 `{"done":true}` | 改變完成狀態 | 200 | 404 沒有這筆 |
 | `DELETE /todos/{id}` | 刪除一筆 | 204 | 404 沒有這筆 |
+| `POST /sync` | 裝置送出自己的卷軸，取回合併結果，見 [docs/sync.md](docs/sync.md) | 200 | 422 內容不合規則 |
 
 錯誤的回應是 `{"error":"原因"}`。「最多 30 筆」和字數規則寫在 `scroll-types` 的型別裡，後端只負責轉成 HTTP 回應。
 

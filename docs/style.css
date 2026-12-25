@@ -69,6 +69,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper);color:v
 .inner h2{font-family:var(--brush);font-size:34px;letter-spacing:.5em;padding-left:.5em;color:#24201c;font-weight:400}
 .inner .meta{font-family:var(--kai);font-size:13.5px;color:#5f5344;letter-spacing:.14em;margin-top:4px}
 .inner .meta .full{color:var(--vermilion)}
+/* 連上後端時的小墨點。放文字的話，直書的窄卷軸會擠成兩行。 */
+.inner .meta .synced:not([hidden]){position:absolute;margin:.6em 0 0 3px;width:6px;height:6px;border-radius:50%;background:#55755a}
 
 .listwrap{flex:1;min-height:0;position:relative}
 #list{list-style:none;height:100%;overflow-y:auto;overflow-x:hidden;padding:4px 4px 4px 2px;margin:0 -6px 0 -2px;scrollbar-width:thin;scrollbar-color:rgba(120,90,50,.35) transparent}

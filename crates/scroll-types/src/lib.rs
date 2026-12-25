@@ -7,6 +7,10 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+mod sync;
+
+pub use sync::{LocalScroll, Merged, SyncReply, default_todos, merge, new_id};
+
 #[cfg(test)]
 mod tests;
 
@@ -76,6 +80,7 @@ impl std::error::Error for TextError {}
 /// 一筆待辦。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Todo {
+    /// 用 [`new_id`] 產生，在每台裝置上都不重複。
     pub id: i64,
     pub text: TodoText,
     pub done: bool,
