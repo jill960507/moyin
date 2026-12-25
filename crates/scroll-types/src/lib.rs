@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 mod tests;
 
-/// 卷軸最多容納幾筆待辦（原版的 `MAX_TASKS`）。
-pub const MAX_TODOS: usize = 10;
+/// 卷軸最多容納幾筆待辦（原版的 `MAX_TASKS` 是 10）。
+pub const MAX_TODOS: usize = 30;
 
 /// 一筆待辦最多幾個字（原版輸入框的 `maxlength="24"`）。
 pub const MAX_TEXT_CHARS: usize = 24;

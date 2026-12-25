@@ -39,7 +39,7 @@ impl Store {
     }
 
     async fn connect(options: SqliteConnectOptions) -> Result<Self, sqlx::Error> {
-        // 只有一個人用、最多 10 筆，一條連線就夠。記憶體資料庫會跟著連線一起消失，
+        // 只有一個人用、最多 30 筆，一條連線就夠。記憶體資料庫會跟著連線一起消失，
         // 所以也不能讓連線因為閒置或太舊而被關掉。
         let pool = SqlitePoolOptions::new()
             .max_connections(1)

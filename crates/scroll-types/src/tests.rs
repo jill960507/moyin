@@ -21,7 +21,7 @@ fn full_scroll() -> Scroll {
 }
 
 #[test]
-fn eleventh_todo_is_rejected() {
+fn todo_beyond_the_limit_is_rejected() {
     let mut scroll = full_scroll();
     let before = scroll.clone();
     assert_eq!(scroll.push(todo(99)), Err(ScrollFull));
@@ -37,12 +37,15 @@ fn can_add_agrees_with_scroll() {
 #[test]
 fn json_cannot_bypass_the_limit() {
     let mut todos: Vec<Todo> = full_scroll().into();
-    let ten = serde_json::to_string(&todos).unwrap();
-    assert_eq!(serde_json::from_str::<Scroll>(&ten).unwrap(), full_scroll());
+    let full = serde_json::to_string(&todos).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Scroll>(&full).unwrap(),
+        full_scroll()
+    );
 
     todos.push(todo(99));
-    let eleven = serde_json::to_string(&todos).unwrap();
-    assert!(serde_json::from_str::<Scroll>(&eleven).is_err());
+    let too_many = serde_json::to_string(&todos).unwrap();
+    assert!(serde_json::from_str::<Scroll>(&too_many).is_err());
 }
 
 #[test]

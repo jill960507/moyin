@@ -6,7 +6,7 @@ Rust 學習專案。各階段的範圍和驗收在 `docs/plan.md`，crate 分工
 
 - 不加 GitHub Actions 或任何 workflow 檔，現階段沒有 CI 額度。
 - 不用 Bevy 這類大型套件，桌面版要能在 8GB 的 Windows 筆電上跑。
-- 一個對話只做一個 PR：開新分支，不要合併到 main。
+- 一個對話只做一個 PR：開新分支。Codex 審過最後的版本、沒有未處理的問題，就可以合併；審完又改了程式就再審一次。
 - PR 描述要附「學習紀錄」：這一步用到哪些 Rust 觀念，用初學者看得懂的話說明。
 - 完成前跑 `scripts/check.sh`，把結果貼在 PR 描述裡。
 - `reference/` 是原版對照組，不要修改。

@@ -71,7 +71,7 @@ cargo run -p scroll-api
 | `PATCH /todos/{id}`，內容 `{"done":true}` | 改變完成狀態 | 200 | 404 沒有這筆 |
 | `DELETE /todos/{id}` | 刪除一筆 | 204 | 404 沒有這筆 |
 
-錯誤的回應是 `{"error":"原因"}`。「最多 10 筆」和字數規則寫在 `scroll-types` 的型別裡，後端只負責轉成 HTTP 回應。
+錯誤的回應是 `{"error":"原因"}`。「最多 30 筆」和字數規則寫在 `scroll-types` 的型別裡，後端只負責轉成 HTTP 回應。
 
 ## 驗收方式
 
