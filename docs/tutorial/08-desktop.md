@@ -82,7 +82,7 @@ pub fn toggle(&mut self, id: i64) {
 
 ## trait：只說能做什麼
 
-待辦現在存成檔案，以後可能連到後端。操作卷軸的程式不該在意這件事，所以先列出「能存待辦的東西」要會做什麼：
+待辦可以只存成檔案，也可以再和後端同步。操作卷軸的程式不該在意這件事，所以先列出「能存待辦的東西」要會做什麼：
 
 出處：[ink-desktop/src/store.rs](../../crates/ink-desktop/src/store.rs) 的 `TodoStore`
 
@@ -110,7 +110,7 @@ impl<S: TodoStore> Desk<S> {
 
 讀作「`S` 可以是任何型別，只要它做得到 `TodoStore` 列的事」。這叫**泛型**。
 
-馬上就有好處：正式執行時用 `JsonStore` 存檔案，測試時換成只放在記憶體的 `MemoryStore`，`Desk` 一行都不用改。測試還可以讓它假裝故障，檢查出錯時畫面怎麼反應。
+馬上就有好處：正式執行時用會存檔也會同步的 `SyncedStore`（下一章會講），測試時換成只放在記憶體的 `MemoryStore`，`Desk` 一行都不用改。測試還可以讓它假裝故障，檢查出錯時畫面怎麼反應。
 
 ## 閉包：把「要怎麼改」傳進去
 
@@ -231,4 +231,4 @@ impl Store for Broken {
 想自己編譯桌面版，看[在 Windows 上編譯和執行](../windows.md)。
 
 上一章：[待辦後端](07-backend.md)
-回到[目錄](README.md)。下一章「同步」完成開發後會補上。
+下一章：[同步](09-sync.md)
