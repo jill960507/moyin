@@ -39,3 +39,5 @@ scripts/check.sh
 4. `cargo test`：所有測試通過
 
 全部通過才會印出「全部通過」，並把結果貼在 PR 描述裡。每個階段另外的驗收條件寫在 [docs/plan.md](docs/plan.md)。
+
+調整墨煙公式後，如果想知道和原版差多少，可以另外執行 [tools/compare-reference](tools/compare-reference/README.md)。它不屬於 `check.sh`。
