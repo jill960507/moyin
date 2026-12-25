@@ -24,6 +24,15 @@ cargo fmt --all --check
 step "cargo clippy（警告視為錯誤）"
 cargo clippy --workspace --all-targets --locked -- -D warnings
 
+step "cargo clippy（wasm 目標，只檢查網頁版）"
+cargo clippy -p ink-web --target wasm32-unknown-unknown --locked -- -D warnings
+
+step "規則：docs/pkg 是用目前的原始碼建置的"
+if [ "$(scripts/web-source-hash.sh)" != "$(cat docs/pkg/source.sha256)" ]; then
+    echo "錯誤：Rust 改過但網頁版還是舊的，請執行 scripts/build-web.sh" >&2
+    exit 1
+fi
+
 step "cargo test"
 cargo test --workspace --locked
 

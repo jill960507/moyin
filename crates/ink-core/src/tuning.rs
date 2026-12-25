@@ -3,6 +3,8 @@
 //! 速度和力都以「60fps 的一格」為單位，距離是像素，時間是秒。
 //! 名稱有 `RADII` 的距離以墨心半徑的倍數表示。
 
+use crate::Ink;
+
 // ---- 基本設定（原版「基本設定」，191–192 行）----
 
 /// 每隔幾秒滋生一縷墨煙（`SPAWN_INTERVAL`）。
@@ -37,6 +39,39 @@ pub(crate) const MAX_NODES: std::ops::Range<u32> = 42..64;
 /// 隔幾格長出一個新節點。
 pub(crate) const NODE_GAP: std::ops::Range<u32> = 5..7;
 pub(crate) const DRIFT_SPEED: std::ops::Range<f64> = 0.7..1.3;
+/// 煙身最寬的地方有多寬（`base`）。
+pub(crate) const WIDTH: std::ops::Range<f64> = 16.0..34.0;
+/// 墨色，每縷隨機挑一種（原版 `INKS`，339 行）。
+pub(crate) const INKS: [Ink; 5] = [
+    Ink(20, 19, 18),
+    Ink(32, 33, 38),
+    Ink(44, 40, 38),
+    Ink(26, 30, 36),
+    Ink(38, 34, 30),
+];
+
+// ---- 待辦化成的墨煙（原版 `spawnTaskWisp` 377–396 行、`createWisp` 356–359 行）----
+
+/// 一件待辦化成幾縷墨煙。
+pub(crate) const TODO_STRANDS: usize = 2;
+/// 從範圍邊緣往內多少開始，以及沿著邊緣至少離兩端多遠。
+pub(crate) const TODO_INSET: f64 = 2.0;
+pub(crate) const TODO_MARGIN: f64 = 30.0;
+/// 第二縷沿著範圍的高度方向錯開多少。
+pub(crate) const TODO_SCATTER: f64 = 8.0;
+/// 大致朝墨心飛，偏離的最大弧度和速度。
+pub(crate) const TODO_ANGLE_SPREAD: f64 = 0.4;
+pub(crate) const TODO_SPEED: std::ops::Range<f64> = 2.5..4.0;
+pub(crate) const TODO_WIDTH: std::ops::Range<f64> = 12.0..20.0;
+pub(crate) const TODO_INK: Ink = Ink(56, 34, 28);
+/// 一出現就有的節點數、節點往範圍外排開的間隔，以及側向歪斜的最大值。
+pub(crate) const TODO_NODES: usize = 12;
+pub(crate) const TODO_NODE_SPACING: f64 = 5.0;
+pub(crate) const TODO_NODE_SLANT: f64 = 1.0;
+/// 一出現就有的浮現程度。
+pub(crate) const TODO_BORN: f64 = 0.7;
+/// 不用長按也會每秒消散這麼多（`updateWisp`，460 行）。
+pub(crate) const DISSOLVE_TODO: f64 = 0.3;
 
 // ---- 滋生位置（原版 `spawnRandom`，364–374 行）----
 
@@ -150,3 +185,8 @@ pub(crate) const OPENING_STRANDS: usize = 5;
 pub(crate) const WARM_UP_STEPS: usize = 320;
 pub(crate) const WARM_UP_DT: f64 = 1.0 / 60.0;
 pub(crate) const OPENING_BORN: f64 = 0.15;
+
+// ---- 效能測試（原版沒有）----
+
+/// 預演幾格，讓每縷墨煙都長到最多節點。
+pub(crate) const CROWDED_WARM_UP_STEPS: usize = 400;

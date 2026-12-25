@@ -1,9 +1,9 @@
-//! P1 的驗收測試，每一條都對應 docs/plan.md 的 P1。
+//! P1 的驗收測試對應 docs/plan.md 的 P1，後半是 P2 網頁版需要的行為。
 
 use std::panic::catch_unwind;
 
 use crate::tuning::MAX_DT;
-use crate::{Area, MAX_STRANDS, Node, Strand, World, can_spawn};
+use crate::{Area, Edge, MAX_STRANDS, Node, Strand, World};
 
 const DT: f64 = 1.0 / 60.0;
 
@@ -70,9 +70,6 @@ fn same_seed_gives_identical_worlds() {
 
 #[test]
 fn spawning_stops_at_the_limit() {
-    assert!(can_spawn(MAX_STRANDS - 1));
-    assert!(!can_spawn(MAX_STRANDS));
-
     let mut world = World::new(3, desktop());
     let mut most = 0;
     run(&mut world, 150.0, |w| most = most.max(w.strands().len()));
@@ -200,4 +197,72 @@ fn an_area_rejects_broken_numbers() {
     let center = Node { x: 0.0, y: 0.0 };
     assert!(catch_unwind(|| Area::new(f64::NAN, 900.0, center)).is_err());
     assert!(catch_unwind(|| Area::new(1000.0, f64::INFINITY, center)).is_err());
+}
+
+#[test]
+fn finished_todos_turn_into_smoke_even_when_the_screen_is_full() {
+    for (area, edge) in [(desktop(), Edge::Right), (phone(), Edge::Bottom)] {
+        let mut world = full_world(8, area);
+        for i in 0..10 {
+            world.release_todo(edge, f64::from(i) * 40.0);
+        }
+        let from_todo = |w: &World| w.strands().iter().filter(|s| s.is_from_todo()).count();
+        assert_eq!(from_todo(&world), 20);
+        assert_eq!(world.strands().len(), MAX_STRANDS + 20);
+        // 沒有長按也會自己消散，一般墨煙仍然留著，而且不算收服。
+        let absorbed = world.absorbed();
+        run(&mut world, 4.0, |_| {});
+        assert_eq!(from_todo(&world), 0);
+        assert_eq!(world.strands().len(), MAX_STRANDS);
+        assert_eq!(world.absorbed(), absorbed);
+    }
+}
+
+#[test]
+fn todo_smoke_heads_for_the_heart() {
+    for (area, edge) in [(desktop(), Edge::Right), (phone(), Edge::Bottom)] {
+        let mut world = World::new(9, area);
+        world.strands.clear();
+        world.release_todo(edge, 200.0);
+        let before = mean_distance(&world, 2);
+        world.set_pressing(true);
+        run(&mut world, 0.5, |_| {});
+        assert!(mean_distance(&world, 2) < before);
+    }
+}
+
+#[test]
+fn todo_smoke_stays_finite_in_odd_places() {
+    let tiny = Area::new(10.0, 10.0, Node { x: 5.0, y: 5.0 });
+    for area in [tiny, desktop()] {
+        for along in [-1e9, 1e9, f64::NAN] {
+            let mut world = World::new(10, area);
+            world.release_todo(Edge::Right, along);
+            world.release_todo(Edge::Bottom, along);
+            run(&mut world, 1.0, |w| {
+                for node in w.strands().iter().flat_map(Strand::nodes) {
+                    assert!(node.x.is_finite() && node.y.is_finite());
+                }
+            });
+        }
+    }
+}
+
+#[test]
+fn resizing_keeps_the_smoke_and_moves_the_heart() {
+    let mut world = World::new(11, desktop());
+    let before = world.strands().to_vec();
+    world.set_area(phone());
+    assert_eq!(world.strands(), before);
+    assert_eq!(world.area(), phone());
+    // 就算墨煙一開始在新範圍外面，長按還是會被新的墨心收服。
+    assert_pulled_in_and_absorbed(&mut world);
+}
+
+#[test]
+fn a_crowded_world_starts_full_and_stays_full() {
+    let mut world = World::crowded(12, desktop(), 300);
+    assert_eq!(world.strands().len(), 300);
+    assert!(world.strands().iter().all(|s| s.nodes().len() >= 42));
+    run(&mut world, 5.0, |w| assert_eq!(w.strands().len(), 300));
 }

@@ -28,7 +28,7 @@ const start = new Function('area', `
   ${between('const INKS', '// 由卷軸中已完成的任務')}
   ${between('let G = 0, boost = 0, T = 0;', '/* ---------- 帶狀幾何')}
   return {
-    wisps, spawnRandom,
+    wisps, spawnRandom, createWisp,
     press(on) { holding = on; if (on) holdTime = 0; },
     step(dt) {
       T += dt;
@@ -51,8 +51,14 @@ for (const area of AREAS) {
   const game = start(area);
   for (let i = 0; i < 6; i++) game.spawnRandom();
   console.log('area', area.w, area.h, area.cx, area.cy);
-  for (const w of game.wisps) console.log('strand', w.hx, w.hy, w.hvx, w.hvy, w.seed, w.max, w.gap, w.spd);
+  const printStrand = (w, n, dx, dy) => console.log('strand', w.hx, w.hy, w.hvx, w.hvy, w.seed, w.max, w.gap, w.spd,
+    w.born, w.task ? 1 : 0, n, dx, dy);
+  for (const w of game.wisps) printStrand(w, 1, 0, 0);
   for (const [steps, on] of PLAN) {
+    // 每一段開始時都加入一縷由待辦化成的墨煙，讓飄動和長按都比對得到。
+    const trail = { n: 12, dx: 5, dy: 0.5 };
+    printStrand(game.createWisp(area.w - 2, area.h / 2, { angle: 3, speed: 3, task: true, trail }),
+      trail.n, trail.dx, trail.dy);
     console.log('press', on ? 1 : 0);
     game.press(on);
     for (let i = 1; i <= steps; i++) {

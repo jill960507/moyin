@@ -7,14 +7,9 @@ mod strand;
 mod tuning;
 mod world;
 
-pub use strand::{Node, Strand};
+pub use strand::{Ink, Node, Strand};
 pub use tuning::MAX_STRANDS;
-pub use world::{Area, World};
-
-/// 目前有 `current` 縷墨煙時，還能不能再滋生一縷。
-pub fn can_spawn(current: usize) -> bool {
-    current < MAX_STRANDS
-}
+pub use world::{Area, Edge, World};
 
 #[cfg(test)]
 mod tests;

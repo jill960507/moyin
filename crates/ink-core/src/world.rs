@@ -5,7 +5,7 @@ use rand::{RngExt, SeedableRng};
 
 use crate::strand::Surroundings;
 use crate::tuning::*;
-use crate::{Node, Strand, can_spawn};
+use crate::{Node, Strand};
 
 /// 墨煙活動的範圍，左上角是 (0, 0)，單位是像素。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -48,11 +48,20 @@ impl Area {
     }
 }
 
+/// 待辦卷軸在墨煙範圍的哪一側，待辦化成的墨煙就從那一側飄進來。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    Right,
+    Bottom,
+}
+
 /// 整個墨煙世界。同一個 seed、同樣的操作，結果完全一樣。
 #[derive(Debug, Clone, PartialEq)]
 pub struct World {
     pub(crate) area: Area,
     rng: Xoshiro256PlusPlus,
+    /// 有這麼多縷墨煙時就不再滋生。
+    limit: usize,
     pub(crate) strands: Vec<Strand>,
     pub(crate) time: f64,
     pub(crate) since_spawn: f64,
@@ -67,9 +76,27 @@ pub struct World {
 impl World {
     /// 開場就有五縷已經拖著煙尾的墨煙。
     pub fn new(seed: u64, area: Area) -> Self {
+        let mut world = Self::with_strands(seed, area, OPENING_STRANDS, WARM_UP_STEPS);
+        // 預演完再讓它們從淡到濃浮現。
+        for strand in &mut world.strands {
+            strand.born = OPENING_BORN;
+        }
+        world
+    }
+
+    /// 給效能測試用：一開始就有 `count` 縷長到最長的墨煙，上限也改成 `count`。
+    pub fn crowded(seed: u64, area: Area, count: usize) -> Self {
+        let mut world = Self::with_strands(seed, area, count, CROWDED_WARM_UP_STEPS);
+        world.limit = count;
+        world
+    }
+
+    /// 放進 `count` 縷墨煙，再預演 `warm_up` 格讓它們長出煙尾。
+    fn with_strands(seed: u64, area: Area, count: usize, warm_up: usize) -> Self {
         let mut world = Self {
             area,
             rng: Xoshiro256PlusPlus::seed_from_u64(seed),
+            limit: MAX_STRANDS,
             strands: Vec::new(),
             time: 0.0,
             since_spawn: 0.0,
@@ -79,16 +106,12 @@ impl World {
             boost: 0.0,
             absorbed: 0,
         };
-        for _ in 0..OPENING_STRANDS {
+        for _ in 0..count {
             world.spawn();
         }
-        for _ in 0..WARM_UP_STEPS {
+        for _ in 0..warm_up {
             world.time += WARM_UP_DT;
             world.move_strands(WARM_UP_DT);
-        }
-        // 預演完再讓它們從淡到濃浮現。
-        for strand in &mut world.strands {
-            strand.born = OPENING_BORN;
         }
         world
     }
@@ -98,7 +121,36 @@ impl World {
         &self.strands
     }
 
-    /// 到目前為止收服了幾縷墨煙。
+    pub fn area(&self) -> Area {
+        self.area
+    }
+
+    /// 視窗大小改變時換成新的範圍，墨煙留在原本的位置。
+    pub fn set_area(&mut self, area: Area) {
+        self.area = area;
+    }
+
+    /// 開場到現在的秒數。
+    pub fn time(&self) -> f64 {
+        self.time
+    }
+
+    /// 墨心引力的強度，0 是放開，1 是完全作用。
+    pub fn gravity(&self) -> f64 {
+        self.gravity
+    }
+
+    /// 按住越久越強的額外引力。
+    pub fn boost(&self) -> f64 {
+        self.boost
+    }
+
+    /// 最近一次長按持續了幾秒，放開後停在最後的值。
+    pub fn press_time(&self) -> f64 {
+        self.press_time
+    }
+
+    /// 到目前為止收服了幾縷墨煙，不含待辦化成的。
     pub fn absorbed(&self) -> usize {
         self.absorbed
     }
@@ -127,15 +179,66 @@ impl World {
         }
         if self.since_spawn >= SPAWN_INTERVAL {
             self.since_spawn = 0.0;
-            if can_spawn(self.strands.len()) {
+            if self.strands.len() < self.limit {
                 self.spawn();
             }
         }
 
         self.move_strands(dt);
-        let before = self.strands.len();
-        self.strands.retain(|strand| !strand.is_gone());
-        self.absorbed += before - self.strands.len();
+        let absorbed = &mut self.absorbed;
+        self.strands.retain(|strand| {
+            if strand.is_gone() && !strand.is_from_todo() {
+                *absorbed += 1;
+            }
+            !strand.is_gone()
+        });
+    }
+
+    /// 一件完成的待辦化成兩縷墨煙，從 `edge` 那一側飄向墨心。
+    /// `along` 是待辦沿著那一側的位置：右側是 y，下側是 x。
+    ///
+    /// 和原版一樣不受 [`MAX_STRANDS`] 限制，否則畫面滿的時候完成的待辦就不會化煙。
+    /// 它們幾秒內會自己消散，不會越積越多。
+    pub fn release_todo(&mut self, edge: Edge, along: f64) {
+        let Area {
+            width,
+            height,
+            center,
+            ..
+        } = self.area;
+        let slant = self.rng.random_range(-TODO_NODE_SLANT..TODO_NODE_SLANT);
+        // `max` 再 `min`：範圍太小時 `clamp` 會 panic，這樣寫不會；NaN 也會變成有限的數字。
+        let keep_inside = |v: f64, length: f64| v.max(TODO_MARGIN).min(length - TODO_MARGIN);
+        let (head, spacing) = match edge {
+            Edge::Right => (
+                Node {
+                    x: width - TODO_INSET,
+                    y: keep_inside(along, height),
+                },
+                (TODO_NODE_SPACING, slant),
+            ),
+            Edge::Bottom => (
+                Node {
+                    x: keep_inside(along, width),
+                    y: height - TODO_INSET,
+                },
+                (slant, TODO_NODE_SPACING),
+            ),
+        };
+        let angle = (center.y - head.y).atan2(center.x - head.x);
+        for i in 0..TODO_STRANDS {
+            let scatter = if i == 0 {
+                0.0
+            } else {
+                self.rng.random_range(-TODO_SCATTER..TODO_SCATTER)
+            };
+            let head = Node {
+                y: head.y + scatter,
+                ..head
+            };
+            self.strands
+                .push(Strand::from_todo(head, angle, spacing, &mut self.rng));
+        }
     }
 
     /// 引力不會瞬間開關，而是逐漸靠近目標值。
