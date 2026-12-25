@@ -235,23 +235,34 @@ WEB_ONLY_TESTS.手機寫滿時新項目看得到也滑得回去 = async (page, {
   if (shots) await page.screenshot({ path: path.join(shots, '手機寫滿.png') });
   const box = await page.locator('#list').boundingBox();
   const touch = await page.context().newCDPSession(page);
-  await touch.send('Input.synthesizeScrollGesture', {
-    x: box.x + box.width / 2, y: box.y + box.height / 2, yDistance: 5000, speed: 5000, gestureSourceType: 'touch',
-  });
+  const x = box.x + box.width / 2, swipe = (type, y) =>
+    touch.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x, y }] });
+  for (let i = 0; i < 12; i++) {
+    await swipe('touchStart', box.y + 10);
+    for (let step = 1; step <= 6; step++) await swipe('touchMove', box.y + 10 + (box.height - 20) * step / 6);
+    await swipe('touchEnd');
+    await page.waitForTimeout(100);
+  }
   await isInside(page, 0);
 };
 
-/** 三十件待辦會化成六十縷墨煙，要陸續飄出來，不能一口氣擠在畫面上。 */
-WEB_ONLY_TESTS.寫滿又全部完成時可以一次收服 = async (page, { limit, defaults }) => {
+/** 三十件待辦會化成六十縷墨煙，要陸續飄出來。很快就放開時煙散得慢，最容易擠在一起。 */
+WEB_ONLY_TESTS.寫滿又全部完成時一件件化煙不會擠在一起 = async (page, { limit, defaults }) => {
   await addTodos(page, limit - defaults);
   await page.evaluate(() => document.querySelectorAll('li.task:not(.done) .check').forEach(check => check.click()));
   assert.equal(await text(page, 'doneCount'), String(limit));
   await page.mouse.move(180, 150);
   await page.mouse.down();
-  await waitText(page, 'count', `0 / ${limit}`);
-  await page.waitForFunction(() => !document.querySelector('li.task'));
+  await page.waitForFunction(() => document.querySelector('li.out'));
   await page.mouse.up();
-  assert.ok(await page.isVisible('#empty.show'));
+  // 過了原版全部放完的時間，還有幾件在等。中途改回未完成的那件要留下來。
+  await page.waitForTimeout(limit * 130);
+  assert.ok(Number(await text(page, 'doneCount')) > 0, '全部一口氣放完了');
+  await page.evaluate(() => document.querySelector('li.task:last-child .check').click());
+  await waitText(page, 'doneCount', '0');
+  assert.equal(await text(page, 'count'), `1 / ${limit}`);
+  await page.reload();
+  assert.equal(await text(page, 'count'), `1 / ${limit}`);
 };
 
 /** 模擬 resize 事件發生時，卷軸的位置還是舊的。 */
@@ -387,8 +398,11 @@ async function testPerf(browser, base) {
       failed++;
       console.log(`失敗　暈染和原版接近\n${err.message}`);
     }
-    await Promise.all(Object.entries(WEB_ONLY_TESTS).map(([name, test]) =>
-      run('網頁版', name, test, SHORT_PHONE, delayLayoutOnResize)));
+    // 一次只跑幾個，全部同時跑會讓電腦太忙，量時間的測試就不準。
+    const webOnly = Object.entries(WEB_ONLY_TESTS);
+    while (webOnly.length)
+      await Promise.all(webOnly.splice(0, 3).map(([name, test]) =>
+        run('網頁版', name, test, SHORT_PHONE, delayLayoutOnResize)));
     for (const [name, test] of Object.entries(TESTS)) {
       // 原版和網頁版同時跑，省一半時間。
       const options = name.startsWith('手機') ? PHONE : DESKTOP;

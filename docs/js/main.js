@@ -10,6 +10,10 @@ import { createScroll } from './scroll.js';
 import { setupPace } from './pace.js';
 import { watchRest } from './rest.js';
 
+// 待辦化成的墨煙同時最多幾縷。一件化成兩縷，所以十件以內和原版一樣一口氣放完，
+// 更多件就等前面的散了再放，畫面才不會卡。
+const MAX_TODO_SMOKE = 20;
+
 const canvas = document.getElementById('ink');
 const paper = document.createElement('canvas');
 const scrollEl = document.getElementById('scroll');
@@ -93,6 +97,7 @@ async function start(){
   const scroll = createScroll({
     MAX_TASKS: maxTodos(),
     canAdd: canAddTodo,
+    canRelease: () => world.total() - world.thoughts() < MAX_TODO_SMOKE,
     onRelease: rect => isWide() ? world.releaseTodoFromRight(rect.top + rect.height/2)
                                 : world.releaseTodoFromBottom(rect.left + rect.width/2),
   });

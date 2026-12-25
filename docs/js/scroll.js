@@ -2,12 +2,13 @@
 // 「最多幾筆」由 Rust 的 scroll-types 決定，從參數傳進來。
 
 const STORE_KEY = 'zen-ink-scroll-tasks-v1';
+const RELEASE_GAP = 130;   // 一次收服好幾件時，每件隔幾毫秒
 
 /**
  * MAX_TASKS 是上限，canAdd(目前筆數) 回答還能不能新增，
- * onRelease(位置) 在一件完成的待辦要化成墨煙時呼叫。
+ * canRelease() 回答現在能不能再讓一件化成墨煙，onRelease(位置) 在它化煙時呼叫。
  */
-export function createScroll({MAX_TASKS, canAdd, onRelease}){
+export function createScroll({MAX_TASKS, canAdd, canRelease, onRelease}){
   const listEl  = document.getElementById('list');
   const emptyEl = document.getElementById('empty');
   const countEl = document.getElementById('count');
@@ -112,22 +113,30 @@ export function createScroll({MAX_TASKS, canAdd, onRelease}){
     if (li){ li.classList.add('out'); setTimeout(() => li.remove(), 900); }
     save(); updateMeta();
   }
-  // 長按墨心時：已完成的任務化為墨煙一併收服
+  // 長按墨心時：已完成的任務一件件化為墨煙收服。前面的煙還沒散就先等一下，
+  // 輪到之前仍留在卷上，所以中途重新整理或改回未完成都不會弄丟。
+  let releasing = [];
   function clearDone(){
-    const done = tasks.filter(t => t.done);
-    if (!done.length) return 0;
-    done.forEach((t, idx) => {
-      const li = findEl(t.id); if (!li) return;
-      setTimeout(() => {
-        onRelease(li.getBoundingClientRect());
-        li.classList.add('out');
-        setTimeout(() => li.remove(), 950);
-      }, idx*130);
-    });
-    tasks = tasks.filter(t => !t.done);
+    if (releasing.length) return;
+    releasing = tasks.filter(t => t.done);
+    if (!releasing.length) return;
+    toast(`已將 ${releasing.length} 件圓滿之事化煙收服`);
+    releaseNext();
+  }
+  function releaseNext(){
+    if (canRelease()){
+      const task = releasing.shift();
+      if (task.done && tasks.includes(task)) release(task);
+    }
+    if (releasing.length) setTimeout(releaseNext, RELEASE_GAP);
+  }
+  function release(task){
+    const li = findEl(task.id);
+    onRelease(li.getBoundingClientRect());
+    li.classList.add('out');
+    setTimeout(() => li.remove(), 950);
+    tasks = tasks.filter(t => t !== task);
     save(); updateMeta();
-    toast(`已將 ${done.length} 件圓滿之事化煙收服`);
-    return done.length;
   }
 
   formEl.addEventListener('submit', e => { e.preventDefault(); addTask(inputEl.value); });
