@@ -87,7 +87,7 @@ async function main(){
     canvas: '原 Canvas 2D', mask: 'WASM 遮罩', gpu: '原 WebGL2', trim: 'WebGL2 裁邊',
   };
   const usesGL = path => path === 'gpu' || path === 'trim';
-  const optimizedPath = () => webgl && !webgl.lost && $('backend').value === 'gpu' ? 'trim' : 'mask';
+  const optimizedPath = () => webgl && $('backend').value === 'gpu' ? 'trim' : 'mask';
   const currentScale = () => $('scale').value === 'auto' ? ($('solo').checked ? adaptive.scale : 1) : Number($('scale').value);
   function size(canvas, scale){
     const width = WIDTH * scale, height = HEIGHT * scale;
@@ -116,11 +116,10 @@ async function main(){
   }
   function render(path, scale = 1){
     size(usesGL(path) ? glCanvas : $('right'), scale);
+    if (usesGL(path)) return webgl?.draw(sprites, {trim: path === 'trim', width: WIDTH, height: HEIGHT}) ?? false;
     if (path === 'mask') mask.draw(sprites);
-    else if (usesGL(path)){
-      if (!webgl) throw new Error('WebGL2 已中斷，可重測 Canvas 2D。');
-      webgl.draw(sprites, {trim: path === 'trim', width: WIDTH, height: HEIGHT});
-    }else drawCanvas(right, sprites);
+    else drawCanvas(right, sprites);
+    return true;
   }
   function freeReplay(){
     cancelAnimationFrame(raf);
@@ -178,10 +177,14 @@ async function main(){
     if (mode === 'optimized'){
       // 左側對照同一幀墨點。單畫面時讓自動解析度只反映正在使用的渲染路徑。
       if (!$('solo').checked) drawCanvas(left, sprites);
-      render(optimizedPath(), currentScale());
+      if (!render(optimizedPath(), currentScale())){
+        $('backend').value = 'mask';
+        setViews('optimized');
+        render('mask', currentScale());
+      }
     }else if (mode === 'renderers'){
       drawCanvas(left, sprites);
-      if (webgl && !webgl.lost) webgl.draw(sprites);
+      webgl?.draw(sprites);
     }else if (mode === 'natural' || mode === 'motion'){
       drawCanvas(left, sprites);
       sprites.clear();
@@ -260,7 +263,7 @@ async function main(){
           scene.collectMotion(sprites);
         }
         const ready = performance.now();
-        render(path);
+        if (!render(path)) throw new Error('WebGL2 已中斷，可重測 Canvas 2D。');
         const submitted = performance.now();
         const wallTime = await nextFrame();
         if (interrupted) throw new Error('分頁曾離開前景，請重測。');

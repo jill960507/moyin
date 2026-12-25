@@ -118,12 +118,11 @@ export function makeWebGL(canvas){
   let image, capacity = 0;
   return {
     renderer,
-    get lost(){ return gl.isContextLost(); },
     draw(sprites, {trim = false, width = canvas.width, height = canvas.height} = {}){
-      if (gl.isContextLost()) throw new Error('WebGL2 已中斷，請重新載入頁面。');
+      if (gl.isContextLost()) return false;
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      if (!sprites.image || !sprites.data.length) return;
+      if (!sprites.image || !sprites.data.length) return !gl.isContextLost();
       if (image !== sprites.image){
         image = sprites.image;
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
@@ -138,6 +137,7 @@ export function makeWebGL(canvas){
       }
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / 4);
+      return !gl.isContextLost();
     },
   };
 }
