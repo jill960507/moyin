@@ -7,7 +7,11 @@
 
 ## 目前進度
 
-P2：網頁版可以玩了。墨煙怎麼動由 Rust 編成的 wasm 計算，墨煙的樣子照原版，但暈染改成共用小圖放大，不再逐縷做模糊。題字和中心太極改成毛筆字體和筆墨風格（`docs/js/brush.js`），卷軸改成破舊的古卷（`docs/js/aging.js`）。`ink-desktop` 和 `scroll-api` 仍是骨架，外部套件（macroquad、axum 等）等用到的階段再加。
+P2：網頁版可以玩了。墨煙怎麼動由 Rust 編成的 wasm 計算，墨煙的樣子照原版，但暈染改成共用小圖放大，不再逐縷做模糊。題字和中心太極改成毛筆字體和筆墨風格（`docs/js/brush.js`），卷軸改成破舊的古卷（`docs/js/aging.js`）。
+
+P4：待辦卷軸的後端 `scroll-api` 可以單獨執行了，還沒有和網頁版連線（那是 P5）。
+
+`ink-desktop` 仍是骨架，macroquad 等用到的階段再加。
 
 墨煙的數值（滋生間隔、數量上限、收服距離等）集中在 `crates/ink-core/src/tuning.rs`，註解標明對應原版的哪一段。
 
@@ -49,6 +53,23 @@ python3 -m http.server -d docs
 ```
 
 然後打開 <http://localhost:8000>。
+
+## 卷軸後端
+
+```bash
+cargo run -p scroll-api
+```
+
+預設在 <http://127.0.0.1:3000/todos>，只有同一台電腦連得到；資料存在目前資料夾的 `moyin.db`。可以用環境變數 `MOYIN_ADDR` 和 `MOYIN_DB` 改掉。
+
+| 請求 | 用途 | 成功 | 可能的錯誤 |
+| --- | --- | --- | --- |
+| `GET /todos` | 列出全部待辦 | 200 | |
+| `POST /todos`，內容 `{"text":"抄寫心經"}` | 新增一筆 | 201 | 409 卷軸已滿、422 內容空白或超過 24 字 |
+| `PATCH /todos/{id}`，內容 `{"done":true}` | 改變完成狀態 | 200 | 404 沒有這筆 |
+| `DELETE /todos/{id}` | 刪除一筆 | 204 | 404 沒有這筆 |
+
+錯誤的回應是 `{"error":"原因"}`。「最多 10 筆」和字數規則寫在 `scroll-types` 的型別裡，後端只負責轉成 HTTP 回應。
 
 ## 驗收方式
 
