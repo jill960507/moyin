@@ -91,24 +91,37 @@ cargo run -p scroll-api
 
 ## 驗收方式
 
-這個 repo 沒有 CI，每個 PR 都要先跑：
+這個 repo 沒有 CI，每個 PR 送審前先併入最新的 main，再跑：
 
 ```bash
-scripts/check.sh
+scripts/pre-review.sh          # 加上 --plan 只列出會跑哪些步驟
 ```
 
-它會依序檢查：
+它會看和 main 相比改了哪些檔案，只跑需要的步驟：
+
+| 步驟 | 什麼時候跑 |
+| --- | --- |
+| `scripts/build-web.sh` | `docs/pkg/` 和目前的原始碼對不上 |
+| `scripts/check.sh` | 每次 |
+| `tools/test-web/run.sh` | 改了網頁、後端或共用的 crate |
+| `tools/test-desktop/run.sh` | 改了桌面版或共用的 crate |
+| `tools/test-desktop/sync.sh` | 上面兩種測試有任何一種要跑 |
+
+遇到不認得的檔案就全部跑。成功時只印摘要，貼在 PR 描述裡；失敗時只印出錯的部分，並告訴你完整輸出放在哪裡。
+
+`scripts/check.sh` 也可以單獨執行，它會依序檢查：
 
 1. 沒有 workflow 檔，也沒有 Bevy
-2. `cargo fmt --check`：格式一致
-3. `cargo clippy`：警告視為錯誤，規則統一寫在根目錄 `Cargo.toml` 的 `[workspace.lints]`
-4. `docs/pkg/` 是用目前的原始碼建置的，避免改了 Rust 卻忘記更新網頁
-5. `cargo test`：所有測試通過
+2. `pre-review.sh` 會選對步驟
+3. `cargo fmt --check`：格式一致
+4. `cargo clippy`：警告視為錯誤，規則統一寫在根目錄 `Cargo.toml` 的 `[workspace.lints]`
+5. `docs/pkg/` 是用目前的原始碼建置的，避免改了 Rust 卻忘記更新網頁
+6. `cargo test`：所有測試通過
 
-全部通過才會印出「全部通過」，並把結果貼在 PR 描述裡。每個階段另外的驗收條件寫在 [docs/plan.md](docs/plan.md)。
+全部通過才會印出「全部通過」。每個階段另外的驗收條件寫在 [docs/plan.md](docs/plan.md)。
 
 調整墨煙公式後，如果想知道和原版差多少，可以另外執行 [tools/compare-reference](tools/compare-reference/README.md)。它不屬於 `check.sh`。
 
-改了網頁版的畫面或操作後，執行 [tools/test-web](tools/test-web/README.md)，用真的瀏覽器對原版和網頁版跑同一組測試。它需要 Playwright，所以也不屬於 `check.sh`。
+[tools/test-web](tools/test-web/README.md) 用真的瀏覽器對原版和網頁版跑同一組測試。它需要 Playwright，所以也不屬於 `check.sh`。
 
-改了桌面版後，在 Linux 上執行 `tools/test-desktop/run.sh`，它會在虛擬螢幕上打開桌面版，實際打字、點擊和長按，再檢查存下來的待辦。它需要 Xvfb、xdotool、ImageMagick 和 jq，所以也不屬於 `check.sh`。
+`tools/test-desktop/run.sh` 要在 Linux 上執行，它會在虛擬螢幕上打開桌面版，實際打字、點擊和長按，再檢查存下來的待辦。它需要 Xvfb、xdotool、ImageMagick 和 jq，所以也不屬於 `check.sh`。

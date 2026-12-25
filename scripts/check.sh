@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 這個 repo 沒有 CI，每個 PR 開出去之前都要跑這支腳本。
+# 這個 repo 沒有 CI，每個 PR 開出去之前都要跑這支腳本（由 pre-review.sh 一起執行）。
 # 任何一步失敗就會停下來，並回傳非 0。
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,6 +17,9 @@ if grep -nE '^name = "bevy' Cargo.lock; then
     echo "錯誤：桌面版要能在 8GB 筆電上跑，不使用 Bevy" >&2
     exit 1
 fi
+
+step "pre-review.sh 會選對步驟"
+scripts/test-pre-review.sh
 
 step "cargo fmt --check"
 cargo fmt --all --check
