@@ -1,4 +1,4 @@
-// 卷軸待辦清單，行為和原版相同（只改了輸入框的用詞），也沿用同一個 localStorage 鍵。
+// 卷軸待辦清單，行為和原版相同（只改了用詞和直書的捲動），也沿用同一個 localStorage 鍵。
 // 「最多幾筆」由 Rust 的 scroll-types 決定，從參數傳進來。
 
 const STORE_KEY = 'zen-ink-scroll-tasks-v1';
@@ -53,7 +53,7 @@ export function createScroll({MAX_TASKS, canAdd, onRelease}){
     const inner = document.createElement('span'); inner.textContent = task.text;
     txt.appendChild(inner);
     const del = document.createElement('button');
-    del.type = 'button'; del.className = 'del'; del.textContent = '✕'; del.title = '刪除';
+    del.type = 'button'; del.className = 'del'; del.textContent = '刪'; del.title = '刪除';
     del.setAttribute('aria-label','刪除此項');
     cb.addEventListener('click', () => toggle(task.id));
     txt.addEventListener('click', () => toggle(task.id));
@@ -93,7 +93,8 @@ export function createScroll({MAX_TASKS, canAdd, onRelease}){
     const task = {id:uid(), text, done:false};
     tasks.push(task);
     listEl.appendChild(makeEl(task, true));
-    listEl.scrollTo({top:listEl.scrollHeight, behavior:'smooth'});
+    // 直書時新項目在最左邊，橫書時在最下面。
+    listEl.scrollTo({top:listEl.scrollHeight, left:-listEl.scrollWidth, behavior:'smooth'});
     inputEl.value = '';
     save(); updateMeta();
   }
@@ -137,6 +138,11 @@ export function createScroll({MAX_TASKS, canAdd, onRelease}){
   inputEl.addEventListener('keydown', e => {
     if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault();
   });
+
+  // 直書時清單往左延伸，讓滑鼠滾輪也能捲。
+  listEl.addEventListener('wheel', e => {
+    if (listEl.scrollWidth > listEl.clientWidth && !e.deltaX && !e.shiftKey){ listEl.scrollLeft -= e.deltaY; e.preventDefault(); }
+  }, {passive:false});
 
   tasks.forEach(t => listEl.appendChild(makeEl(t, false)));
   updateMeta();

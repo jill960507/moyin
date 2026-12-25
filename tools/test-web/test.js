@@ -137,6 +137,26 @@ WEB_ONLY_TESTS.題字描成筆墨後文字還在 = async page => {
   }
 };
 
+/** 寬螢幕的項目是直書，第十筆要捲到左邊才看得到。 */
+WEB_ONLY_TESTS.直書時新項目看得到也捲得回去 = async page => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(2300);
+  for (const name of ['七', '八', '九', '這一件的字數比較多會折成兩行才寫得完整件事情']) {
+    await page.fill('#taskInput', name);
+    await page.click('#addForm button');
+  }
+  const inside = nth => page.waitForFunction(nth => {
+    const list = document.getElementById('list').getBoundingClientRect();
+    const item = [...document.querySelectorAll('li.task')].at(nth).getBoundingClientRect();
+    return item.left >= list.left - 1 && item.right <= list.right + 1 && item.bottom <= list.bottom + 1;
+  }, nth);
+  await inside(-1);
+  if (shots) await page.screenshot({ path: path.join(shots, '直書十筆.png') });
+  await page.locator('#list').hover();
+  await page.mouse.wheel(0, -2000);
+  await inside(0);
+};
+
 /** 模擬 resize 事件發生時，卷軸的位置還是舊的。 */
 function delayLayoutOnResize() {
   let rect = null, top = 0, stale = false;

@@ -83,27 +83,38 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper);color:v
 
 .listwrap{flex:1;min-height:0;position:relative}
 #list{list-style:none;height:100%;overflow-y:auto;overflow-x:hidden;padding:4px 4px 4px 2px;margin:0 -6px 0 -2px;scrollbar-width:thin;scrollbar-color:rgba(120,90,50,.35) transparent}
-#list::-webkit-scrollbar{width:5px}
+#list::-webkit-scrollbar{width:5px;height:5px}
 #list::-webkit-scrollbar-thumb{background:rgba(120,90,50,.35);border-radius:3px}
 .empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;color:#a39684;font-family:var(--kai);font-size:14.5px;letter-spacing:.18em;line-height:2;pointer-events:none}
 .empty.show{display:flex}
 
-li.task{display:flex;align-items:flex-start;gap:12px;padding:10px 4px 10px 6px;border-bottom:1px dashed rgba(130,100,60,.28);font-size:15.5px;line-height:1.55;color:#2b2621;position:relative}
-.check{flex:none;width:22px;height:22px;margin-top:1px;border-radius:50%;border:1.6px solid #3b3129;background:rgba(255,253,247,.45);cursor:pointer;position:relative;transition:background .3s,border-color .3s,box-shadow .3s}
-.check:hover{box-shadow:0 0 0 4px rgba(59,49,41,.08)}
-.check::after{content:"";position:absolute;left:6.5px;top:3px;width:5px;height:10px;border:solid #f3eadb;border-width:0 2px 2px 0;transform:rotate(45deg) scale(0);transition:transform .25s .08s}
-li.done .check{background:radial-gradient(circle at 35% 35%,#4c4239,#141110 72%);border-color:#141110}
-li.done .check::after{transform:rotate(45deg) scale(1)}
+/* 項目：毛筆字、朱絲欄，沒做完是墨圈，做完蓋「畢」字印。用邏輯方向寫，橫書直書共用。 */
+li.task{display:flex;align-items:flex-start;gap:10px;padding-block:9px;padding-inline:6px 4px;border-block-end:1px solid rgba(168,50,31,.34);font-family:var(--kai);font-size:17.5px;line-height:1.5;letter-spacing:.05em;color:#241f1a;position:relative}
+.check{flex:none;width:25px;height:25px;border:0;border-radius:4px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' preserveAspectRatio='none'%3E%3Cpath fill='%232a2420' fill-rule='evenodd' d='M12.6 1.2C6 .9 1.2 5.6 1.3 12.2 1.4 18.4 6 22.9 12.2 22.7 18.5 22.5 22.9 17.9 22.6 11.7 22.4 7.6 20.2 4.3 16.9 2.6 19.6 5 20.9 8.2 20.8 11.8 20.7 17.1 17.1 20.8 12.1 20.8 7.1 20.8 3.7 17.2 3.8 12.2 3.9 6.9 7.5 3 12.9 2.5Z'/%3E%3C/svg%3E") center/21px 21px no-repeat;cursor:pointer;position:relative;transition:transform .2s}
+.check:hover{transform:scale(1.12)}
+.check::after{content:"畢";position:absolute;inset:0;display:grid;place-items:center;writing-mode:horizontal-tb;font-family:var(--kai);font-size:15px;line-height:1;letter-spacing:0;color:#f6e9dc;background:var(--vermilion);border-radius:4px 3px 5px 3px;box-shadow:inset 0 0 0 1.2px var(--vermilion),inset 0 0 0 2px rgba(246,233,220,.65),inset 0 0 5px rgba(0,0,0,.3);transform:rotate(-5deg) scale(1.7);opacity:0;transition:transform .22s ease-in,opacity .16s}
+li.done .check{background-image:none}
+li.done .check::after{transform:rotate(-5deg) scale(1);opacity:.9}
 li.pop .check{animation:pop .45s ease}
-@keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.22);box-shadow:0 0 0 7px rgba(20,17,16,.10)}100%{transform:scale(1)}}
-.txt{flex:1;min-width:0;word-break:break-word;cursor:pointer;transition:color .45s}
-.txt span{background-image:linear-gradient(rgba(168,50,31,.85),rgba(168,50,31,.85));background-repeat:no-repeat;background-position:0 60%;background-size:0% 2px;transition:background-size .6s ease}
-li.done .txt{color:#7d705f}
-li.done .txt span{background-size:100% 2px}
-.del{flex:none;width:22px;height:22px;margin-top:1px;border:none;background:none;border-radius:50%;color:#5f5140;font-size:13px;cursor:pointer;opacity:0;transition:opacity .2s,background .2s,color .2s}
-li.task:hover .del{opacity:.65}
-.del:hover{opacity:1!important;color:var(--vermilion);background:rgba(168,50,31,.08)}
-@media (hover:none){.del{opacity:.4}}
+@keyframes pop{0%,45%{transform:scale(1)}60%{transform:scale(.9)}100%{transform:scale(1)}}
+.check:focus-visible,.del:focus-visible{outline:2px solid #2a2420;outline-offset:2px;opacity:1}
+.txt{flex:1;min-width:0;min-height:0;word-break:break-word;cursor:pointer;transition:color .45s}
+.txt span{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 6' preserveAspectRatio='none'%3E%3Cpath fill='%232a2420' fill-opacity='.72' d='M0 3.4Q3 1.4 9 1.8 50 3 100 2.4 60 4 30 4.4 8 5.4 2 4.8Z'/%3E%3C/svg%3E") 0 55%/0% 5px no-repeat;transition:background-size .6s ease}
+li.done .txt{color:#75685a}
+li.done .txt span{background-size:100% 5px}
+.del{flex:none;width:25px;height:25px;border:0;background:none;border-radius:50%;font-family:var(--kai);font-size:14px;line-height:1;letter-spacing:0;color:#8a2c1c;cursor:pointer;opacity:0;transition:opacity .2s,background .2s}
+li.task:hover .del{opacity:.7}
+.del:hover{opacity:1!important;background:rgba(168,50,31,.1)}
+@media (hover:none){.del{opacity:.55}}
+
+/* 高度夠的寬螢幕改成直書，由右到左 */
+@media (min-width:821px) and (min-height:620px){
+  #list{writing-mode:vertical-rl;overflow:auto hidden;width:100%;height:calc(100% - 16px);margin:8px 0;padding:0;border:1px solid rgba(168,50,31,.45)}
+  li.task{height:100%;padding-inline:12px 8px;padding-block:7px;font-size:19px;letter-spacing:.1em}
+  .txt{text-orientation:mixed}
+  .txt span{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 6 100' preserveAspectRatio='none'%3E%3Cpath fill='%232a2420' fill-opacity='.72' d='M3.4 0Q1.4 3 1.8 9 3 50 2.4 100 4 60 4.4 30 5.4 8 4.8 2Z'/%3E%3C/svg%3E") 50% 0/5px 0% no-repeat}
+  li.done .txt span{background-size:5px 100%}
+}
 li.enter{animation:inkIn .65s ease both}
 @keyframes inkIn{from{opacity:0;transform:translateY(-10px);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}
 li.out{animation:inkOut .9s ease forwards;pointer-events:none}
@@ -131,7 +142,7 @@ form.add.shake{animation:shake .42s}
   .inner{padding:12px 18px 12px}
   .inner h2{font-size:26px}
   .inner header{padding-bottom:8px}
-  li.task{padding:8px 4px 8px 6px;font-size:14.5px}
+  li.task{padding:7px 2px 7px 4px;gap:8px;font-size:16px;letter-spacing:.02em}
   .title h1{font-size:34px}
   .title .sub{font-size:12px}
   .seal{width:30px;height:30px;font-size:12px}
