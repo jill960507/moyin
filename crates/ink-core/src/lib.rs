@@ -8,7 +8,7 @@ mod strand;
 mod tuning;
 mod world;
 
-pub use incense::{IncensePlume, IncenseSample};
+pub use incense::{IncensePaintPoint, IncensePlume, IncenseSample, IncenseScene, IncenseSource};
 pub use strand::{Ink, Node, Strand};
 pub use tuning::{MAX_STRANDS, RESTING_STRANDS};
 pub use world::{Area, Edge, World};

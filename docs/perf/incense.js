@@ -3,6 +3,7 @@ import {drawSmoke, strandReader} from '../js/smoke.js';
 import initReference, {InkWorld as RefWorld, strandFields as refFields} from './ink_web.js';
 import * as incense from './incense-reference.js';
 import {Sprites, drawCanvas, makeWebGL} from './sprites.js';
+import {rustMotion} from './incense-motion.js';
 
 const WIDTH = 640, HEIGHT = 600, HZ = 60, SEED = 82;
 const FRAME_MS = 1000 / HZ;
@@ -23,14 +24,22 @@ function step(world, held){
   world.setPressing(held);
   world.step(1 / HZ);
 }
-function reference(memory, variant, seed){
+function reference(memory, variant, seed, motion){
   variant.resetIncense();
   const world = RefWorld.crowded(seed, WIDTH, HEIGHT, WIDTH/2, HEIGHT/2, 7);
   const read = strandReader(memory, world, refFields());
+  motion?.setSources(read());
   return {
-    step(held){ step(world, held); variant.advance(read(), world.time(), held); },
+    step(held){
+      step(world, held);
+      const strands = read();
+      variant.advance(strands, world.time(), held);
+      motion?.step(strands, world.time(), held);
+    },
     collect(target = sprites, sample){ variant.drawIncense({ctx: target}, read(), world.time(), sample); },
-    free(){ world.free(); variant.resetIncense(); },
+    collectMotion(target){ motion.draw(target, world.time()); },
+    absorbed: () => motion.absorbed(),
+    free(){ world.free(); variant.resetIncense(); motion?.free(); },
   };
 }
 
@@ -66,15 +75,17 @@ async function main(){
   });
 
   let a, b, readCurrent, elapsed, frame, end, previous, raf, paused = false;
-  let measuring = false;
+  let measuring = false, manual = false, heldManually = false;
   function setViews(mode){
     $('left').closest('figure').hidden = mode === 'bench2d' || mode === 'benchgl';
     const glVisible = mode === 'renderers' || mode === 'benchgl';
     glCanvas.hidden = !glVisible;
     $('right').style.visibility = glVisible ? 'hidden' : 'visible';
-    $('left-title').textContent = { current: '現行版', natural: 'JS 原型' }[mode] ?? 'Canvas 2D';
+    $('left-title').textContent = { current: '現行版', natural: 'JS 原型', motion: 'JS 原型' }[mode] ?? 'Canvas 2D';
     $('right-title').textContent = glVisible ? 'WebGL2' :
-      ({ current: '線香原型', natural: 'Rust 自然飄升' }[mode] ?? 'Canvas 2D');
+      ({ current: '線香原型', natural: 'Rust 自然飄升', motion: 'Rust 吸入與釋放' }[mode] ?? 'Canvas 2D');
+    $('manual').hidden = mode !== 'motion';
+    $('hold').hidden = mode !== 'motion' || !manual;
   }
   function freeReplay(){
     cancelAnimationFrame(raf);
@@ -84,15 +95,17 @@ async function main(){
   }
   function replay(){
     freeReplay();
+    heldManually = false;
     const mode = $('mode').value;
     setViews(mode);
-    end = mode === 'natural' ? PRESS_START : END;
-    $('replay').textContent = `重播 ${end/HZ} 秒`;
+    end = mode === 'natural' ? PRESS_START : manual ? Infinity : END;
+    $('replay').textContent = manual ? '重設煙霧' : `重播 ${end/HZ} 秒`;
+    $('manual').textContent = manual ? '回到固定重播' : '手動操作';
     if (mode === 'current'){
       a = InkWorld.crowded(SEED, WIDTH, HEIGHT, WIDTH/2, HEIGHT/2, 7);
       readCurrent = strandReader(current.memory, a, strandFields());
     }
-    b = reference(frozen.memory, incense, SEED);
+    b = reference(frozen.memory, incense, SEED, mode === 'motion' ? rustMotion(current.memory) : null);
     elapsed = frame = 0;
     previous = undefined;
     paused = false;
@@ -105,7 +118,8 @@ async function main(){
     if (previous !== undefined) elapsed += Math.min(100, now - previous);
     previous = now;
     while (frame < end && frame * FRAME_MS < elapsed){
-      const held = pressed(frame++);
+      const held = manual ? heldManually : pressed(frame);
+      frame++;
       if (a) step(a, held);
       b.step(held);
     }
@@ -115,18 +129,22 @@ async function main(){
     if (mode === 'renderers' && webgl){
       drawCanvas(left, sprites);
       webgl.draw(sprites);
-    }else if (mode === 'natural'){
+    }else if (mode === 'natural' || mode === 'motion'){
       drawCanvas(left, sprites);
       sprites.clear();
-      b.collect(sprites, rustSamples);
+      if (mode === 'motion') b.collectMotion(sprites);
+      else b.collect(sprites, rustSamples);
       drawCanvas(right, sprites);
     }else{
       left.clearRect(0, 0, WIDTH, HEIGHT);
       drawSmoke({ctx: left, W: WIDTH, H: HEIGHT}, readCurrent(), a.time());
       drawCanvas(right, sprites);
     }
-    const action = pressed(Math.max(0, frame-1)) ? '按住' : (frame >= 6*HZ ? '已放開' : '自然飄動');
-    $('status').textContent = `${(frame/HZ).toFixed(1)} / ${end/HZ} 秒 · ${action}${!webgl ? ' · 本環境無法使用 WebGL2' : ''}`;
+    const held = manual ? heldManually : pressed(Math.max(0, frame-1));
+    const action = held ? '按住' : (!manual && frame < 6*HZ ? '自然飄動' : '已放開');
+    const clock = manual ? '手動操作' : `${(frame/HZ).toFixed(1)} / ${end/HZ} 秒`;
+    const count = mode === 'motion' ? ` · Rust 已收服 ${b.absorbed()} 縷` : '';
+    $('status').textContent = `${clock} · ${action}${count}${!webgl ? ' · 本環境無法使用 WebGL2' : ''}`;
     $('status').title = glError;
     if (frame < end) raf = requestAnimationFrame(tick);
     else $('pause').disabled = true;
@@ -135,7 +153,22 @@ async function main(){
   function disableControls(disabled){
     for (const id of ['mode', 'replay', 'pause', 'bench']) $(id).disabled = disabled;
   }
-  $('replay').onclick = $('mode').onchange = replay;
+  $('replay').onclick = replay;
+  $('mode').onchange = () => { manual = false; replay(); };
+  $('manual').onclick = () => { manual = !manual; replay(); };
+  const hold = $('hold');
+  hold.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    hold.setPointerCapture(event.pointerId);
+    heldManually = true;
+  };
+  hold.onlostpointercapture = hold.onblur = () => { heldManually = false; };
+  hold.onkeydown = hold.onkeyup = event => {
+    if (event.key !== ' ' && event.key !== 'Enter') return;
+    event.preventDefault();
+    heldManually = event.type === 'keydown';
+  };
+  window.addEventListener('blur', () => { heldManually = false; });
   $('pause').onclick = () => {
     paused = !paused;
     $('pause').textContent = paused ? '繼續' : '暫停';
@@ -221,6 +254,7 @@ async function main(){
   }
   $('bench').onclick = async () => {
     measuring = true;
+    manual = false;
     freeReplay();
     disableControls(true);
     $('copy').hidden = $('results').hidden = true;

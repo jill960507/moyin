@@ -1,6 +1,10 @@
 //! 線香煙的自然飄升，依照 `docs/perf/incense-reference.js` 的基準公式。
 //! 以煙的年齡取樣，同一段煙的出發時間固定，隨著上升逐漸受到側風並翻捲。
 
+mod motion;
+
+pub use motion::{IncensePaintPoint, IncenseScene, IncenseSource};
+
 use crate::Node;
 
 /// 一縷煙在自然飄升時的形狀參數。長度、速度單位為像素與像素／秒。
