@@ -1,4 +1,4 @@
-/* 樣式取自原版 reference/zen-ink-scroll.html，最後一段「矮的手機畫面」是網頁版另外加的。 */
+/* 樣式取自原版 reference/zen-ink-scroll.html，題字和太極改成筆墨風格，最後一段「矮的手機畫面」是網頁版另外加的。 */
 :root{
   --paper:#f5f2eb;
   --ink:#1c1a18;
@@ -6,16 +6,20 @@
   --gold-soft:rgba(201,163,92,.55);
   --vermilion:#a8321f;
   --scroll-paper:#efe6d1;
-  --kai:"LXGW WenKai TC","BiauKai","DFKai-SB","STKaiti","KaiTi",serif;
+  --kai:"Yuji Syuku","LXGW WenKai TC","BiauKai","DFKai-SB","STKaiti","KaiTi",serif;
+  --brush:"Yuji Boku","LXGW WenKai TC","BiauKai","DFKai-SB","STKaiti","KaiTi",serif;
   --serif:"Noto Serif TC","Songti TC","PMingLiU","MingLiU",serif;
 }
+/* 題字由 js/brush.js 描成筆墨，原本的文字變透明，留給螢幕報讀和複製用。 */
+.inked{position:relative;color:transparent!important;text-shadow:none!important}
+.inked canvas{position:absolute;pointer-events:none;max-width:none}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:100%;height:100%;overflow:hidden;background:var(--paper);color:var(--ink);font-family:var(--serif);-webkit-tap-highlight-color:transparent}
 #ink{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:pointer;user-select:none;-webkit-user-select:none}
 
 /* ===== 左上題字 ===== */
 .title{position:fixed;left:clamp(18px,3vw,46px);top:clamp(18px,4.5vh,52px);display:flex;gap:12px;align-items:flex-start;pointer-events:none;user-select:none;z-index:2}
-.title h1{writing-mode:vertical-rl;font-family:var(--kai);font-size:clamp(30px,3.3vw,46px);letter-spacing:.12em;line-height:1.15;text-orientation:upright;color:#24201c;font-weight:700;text-shadow:0 0 1px rgba(0,0,0,.25),0 0 6px rgba(40,30,20,.08)}
+.title h1{writing-mode:vertical-rl;font-family:var(--brush);font-size:clamp(38px,4.3vw,60px);letter-spacing:.06em;line-height:1.15;text-orientation:upright;color:#24201c;font-weight:400;text-shadow:0 0 1px rgba(0,0,0,.25),0 0 6px rgba(40,30,20,.08)}
 .title .col{display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:6px}
 .title .sub{writing-mode:vertical-rl;text-orientation:upright;font-family:var(--kai);font-size:14px;letter-spacing:.42em;color:#7a6f62}
 .seal{width:36px;height:36px;background:var(--vermilion);color:#f6e9dc;font-family:var(--kai);font-size:14px;line-height:1;display:grid;grid-template-columns:1fr 1fr;place-items:center;padding:3px;border-radius:4px;transform:rotate(-5deg);box-shadow:inset 0 0 0 2px rgba(246,233,220,.75),inset 0 0 7px rgba(0,0,0,.35);opacity:.88}
@@ -64,7 +68,7 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper);color:v
 .inner{flex:1;min-height:0;display:flex;flex-direction:column;padding:18px 24px 16px;position:relative}
 .inner header{text-align:center;padding-bottom:12px;border-bottom:1px solid rgba(150,115,60,.38);margin-bottom:6px;position:relative}
 .inner header::after{content:"";position:absolute;left:50%;bottom:-5px;width:9px;height:9px;transform:translateX(-50%) rotate(45deg);background:var(--scroll-paper);border:1px solid var(--gold)}
-.inner h2{font-family:var(--kai);font-size:30px;letter-spacing:.5em;padding-left:.5em;color:#24201c;font-weight:700}
+.inner h2{font-family:var(--brush);font-size:34px;letter-spacing:.5em;padding-left:.5em;color:#24201c;font-weight:400}
 .inner .meta{font-family:var(--kai);font-size:13.5px;color:#7b6e5e;letter-spacing:.14em;margin-top:4px}
 .inner .meta .full{color:var(--vermilion)}
 
@@ -114,10 +118,10 @@ form.add.shake{animation:shake .42s}
   .scroll{left:34px;right:34px;top:auto;bottom:10px;transform:none;width:auto;height:46vh}
   .hanger{display:none}
   .inner{padding:12px 18px 12px}
-  .inner h2{font-size:23px}
+  .inner h2{font-size:26px}
   .inner header{padding-bottom:8px}
   li.task{padding:8px 4px 8px 6px;font-size:14.5px}
-  .title h1{font-size:26px}
+  .title h1{font-size:34px}
   .title .sub{font-size:12px}
   .seal{width:30px;height:30px;font-size:12px}
   .status{left:auto;right:16px;top:14px;bottom:auto;text-align:right;font-size:12.5px;line-height:1.7}
@@ -131,8 +135,8 @@ form.add.shake{animation:shake .42s}
   .brocade{height:14px}
   .inner{padding:6px 18px 8px}
   .inner header{display:flex;align-items:baseline;justify-content:space-between;padding-bottom:5px;margin-bottom:4px}
-  .inner h2{font-size:20px;letter-spacing:.2em;padding-left:0}
-  .inner .meta{font-size:12.5px;letter-spacing:.06em;margin-top:0}
+  .inner h2{font-size:21px;letter-spacing:.12em;padding-left:0;white-space:nowrap}
+  .inner .meta{font-size:12.5px;letter-spacing:0;word-spacing:-.1em;margin-top:0;white-space:nowrap}
   form.add{padding-top:7px;margin-top:3px}
   form.add input{padding-block:6px}
 }
