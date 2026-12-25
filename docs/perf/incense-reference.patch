@@ -1,0 +1,114 @@
+--- a/crates/ink-core/src/strand.rs
++++ b/crates/ink-core/src/strand.rs
+@@ -40 +40 @@
+-    /// 讓每縷墨煙感受到不同氣流的偏移量（原版的 `seed`）。
++    /// 繪製時讓煙身起伏錯開的偏移量（原版的 `seed`）。
+@@ -221,3 +221,3 @@
+-            let angle = flow_angle(head.x, head.y, time, self.phase);
+-            let target_x = angle.cos() * DRIFT_X * self.drift_speed;
+-            let target_y = (angle.sin() * DRIFT_Y - DRIFT_RISE) * self.drift_speed;
++            let (wind_x, wind_y) = wind(head, time);
++            let target_x = wind_x * DRIFT_X * self.drift_speed;
++            let target_y = (wind_y * DRIFT_Y - DRIFT_RISE) * self.drift_speed;
+@@ -288,8 +288,3 @@
+-                let angle = flow_angle(
+-                    node.x * TRAIL_FLOW_SCALE,
+-                    node.y * TRAIL_FLOW_SCALE,
+-                    time * TRAIL_FLOW_TIME,
+-                    self.phase + i * TRAIL_FLOW_PHASE,
+-                );
+-                node.x += angle.cos() * TRAIL_DRIFT_X * (TRAIL_DRIFT_HEAD + along) * frames * free;
+-                node.y += (angle.sin() * TRAIL_DRIFT_Y * (TRAIL_DRIFT_HEAD + along) - TRAIL_RISE)
++                let (wind_x, wind_y) = wind(*node, time);
++                node.x += wind_x * TRAIL_DRIFT_X * (TRAIL_DRIFT_HEAD + along) * frames * free;
++                node.y += (wind_y * TRAIL_DRIFT_Y * (TRAIL_DRIFT_HEAD + along) - TRAIL_RISE)
+@@ -330,7 +325,57 @@
+-/// 某個位置、某個時間的氣流方向，用幾組正弦波疊出不規則的感覺。
+-fn flow_angle(x: f64, y: f64, time: f64, phase: f64) -> f64 {
+-    let wave = |position: f64, [scale, rate, _]: [f64; 3]| position * scale + time * rate;
+-    (wave(x, FLOW_X) + phase).sin() * FLOW_X[2]
+-        + (wave(y, FLOW_Y) + phase * FLOW_Y_PHASE).cos() * FLOW_Y[2]
+-        + wave(x - y, FLOW_DIAGONAL).sin() * FLOW_DIAGONAL[2]
+-}
++/// 同一時間和位置共用同一股風。各層以不同速度平移，讓渦流逐漸改變形狀。
++fn wind(point: Node, time: f64) -> (f64, f64) {
++    let mut velocity = (0.0, 0.0);
++    for (scale, strength, dx, dy) in FLOW_LAYERS {
++        let x = (point.x + time * dx) / scale;
++        let y = (point.y + time * dy) / scale;
++        let (u, v) = curl(x, y);
++        velocity.0 += strength * u;
++        velocity.1 += strength * v;
++    }
++    velocity
++}
++
++/// 雙向平滑插值的值雜訊作為流函數。直接求偏導 (∂ψ/∂y, -∂ψ/∂x)，
++/// 讓空氣沿等值線流動。保留速度大小，渦心附近自然減速。
++fn curl(x: f64, y: f64) -> (f64, f64) {
++    let ix = x.floor() as i32;
++    let iy = y.floor() as i32;
++    let a = lattice(ix, iy);
++    let b = lattice(ix.wrapping_add(1), iy);
++    let c = lattice(ix, iy.wrapping_add(1));
++    let d = lattice(ix.wrapping_add(1), iy.wrapping_add(1));
++    let (sx, dx) = smooth(x - x.floor());
++    let (sy, dy) = smooth(y - y.floor());
++    let cross = a - b - c + d;
++    (dy * (c - a + sx * cross), -dx * (b - a + sy * cross))
++}
++
++/// 五次插值及其導數，在格線兩側速度和速度的變化率都連續。
++fn smooth(t: f64) -> (f64, f64) {
++    let slope = 30.0 * t * t * (t - 1.0) * (t - 1.0);
++    (t * t * t * (t * (6.0 * t - 15.0) + 10.0), slope)
++}
++
++/// 從格點座標取得固定的 [-1, 1] 雜訊，不消耗滋生墨煙用的亂數。
++fn lattice(x: i32, y: i32) -> f64 {
++    let mut n = (x as u32).wrapping_mul(0x9e37_79b1) ^ (y as u32).wrapping_mul(0x85eb_ca77);
++    n = (n ^ (n >> 16)).wrapping_mul(0x7feb_352d);
++    n = (n ^ (n >> 15)).wrapping_mul(0x846c_a68b);
++    f64::from(n ^ (n >> 16)) * (2.0 / f64::from(u32::MAX)) - 1.0
++}
++
++#[test]
++fn wind_is_continuous_and_divergence_free() {
++    let h = 0.001;
++    let at = |x, y| wind(Node { x, y }, 0.0);
++    for (x, y) in [(112.0, 53.2), (-18.7, 39.0), (62.5, 72.0)] {
++        let left = at(x - h, y);
++        let right = at(x + h, y);
++        let up = at(x, y - h);
++        let down = at(x, y + h);
++        assert!((left.1 - right.1).abs() < 0.001);
++        assert!((up.0 - down.0).abs() < 0.001);
++        let divergence = (right.0 - left.0 + down.1 - up.1) / (2.0 * h);
++        assert!(divergence.abs() < 1e-7);
++    }
++}
+--- a/crates/ink-core/src/tuning.rs
++++ b/crates/ink-core/src/tuning.rs
+@@ -24,8 +24,6 @@
+-// ---- 氣流（原版 `flowAngle`，330–334 行）----
+-
+-/// 三組正弦波，每組是 [位置係數, 時間係數, 強度]。
+-pub(crate) const FLOW_X: [f64; 3] = [0.0042, 0.23, 1.7];
+-pub(crate) const FLOW_Y: [f64; 3] = [0.0051, -0.19, 1.7];
+-pub(crate) const FLOW_DIAGONAL: [f64; 3] = [0.0023, 0.11, 1.2];
+-/// 第二組波的個別偏移倍數，讓兩組波不會同步。
+-pub(crate) const FLOW_Y_PHASE: f64 = 1.3;
++/// 每層氣流的格距（像素）、強度、雜訊取樣原點每秒移動的像素數。
++pub(crate) const FLOW_LAYERS: [(f64, f64, f64, f64); 3] = [
++    (340.0, 0.74, 16.0, 24.0),
++    (112.0, 0.76, -12.0, 15.0),
++    (39.0, 0.23, 7.0, 11.0),
++];
+@@ -149,4 +146,0 @@
+-/// 煙身感受到的氣流：位置放大、時間加快、每個節點錯開一點。
+-pub(crate) const TRAIL_FLOW_SCALE: f64 = 1.25;
+-pub(crate) const TRAIL_FLOW_TIME: f64 = 1.15;
+-pub(crate) const TRAIL_FLOW_PHASE: f64 = 0.07;
+@@ -157 +151 @@
+-pub(crate) const TRAIL_RISE: f64 = 0.2;
++pub(crate) const TRAIL_RISE: f64 = 0.46;

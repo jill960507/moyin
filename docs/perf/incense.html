@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>靜心墨引・線香墨煙基準</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 24px auto; width: min(96%, 1320px); background: #f5f2eb; color: #302a23; font: 16px/1.65 serif }
+  a { color: #784131 }
+  h1 { margin: 8px 0 }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0 }
+  button, select { font: inherit; color: inherit; background: #fffaf1; border: 1px solid #a18f75; border-radius: 4px; min-height: 44px; padding: 4px 12px }
+  button:not(:disabled), select { cursor: pointer }
+  button:focus-visible, select:focus-visible { outline: 2px solid #8c391e }
+  .views { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,420px),1fr)); gap: 12px }
+  figure { margin: 0 }
+  figcaption { font-weight: bold; margin: 4px 0 }
+  canvas { display: block; width: 100%; aspect-ratio: 16 / 15; background: #f5f2eb; border: 1px solid #bcab91 }
+  .overlay { position: relative }
+  #canvas-gl { position: absolute; inset: 0 }
+  #status { min-height: 1.6em }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px }
+  [hidden] { display: none !important }
+</style>
+</head>
+<body>
+<main>
+  <a href="../perf.html">靜心墨引效能頁</a>
+  <h1>線香墨煙基準</h1>
+  <div class="controls">
+    <label>對照 <select id="mode">
+      <option value="current">現行版與線香原型</option>
+      <option value="renderers">Canvas 2D 與 WebGL2</option>
+    </select></label>
+    <button id="replay" disabled>重播 30 秒</button>
+    <button id="pause" disabled>暫停</button>
+  </div>
+  <div class="views">
+    <figure><figcaption id="left-title">現行版</figcaption><canvas id="left" width="640" height="600"></canvas></figure>
+    <figure><figcaption id="right-title">線香原型</figcaption>
+      <div class="overlay">
+        <canvas id="right" width="640" height="600"></canvas>
+        <canvas id="canvas-gl" width="640" height="600" hidden></canvas>
+      </div>
+    </figure>
+  </div>
+  <div class="controls">
+    <button id="bench" disabled>測量單畫面（7／42 縷）</button>
+    <button id="copy" hidden>複製結果</button>
+  </div>
+  <p id="status" role="status">載入中</p>
+  <pre id="results" hidden></pre>
+</main>
+<script type="module" src="./incense.js"></script>
+</body>
+</html>

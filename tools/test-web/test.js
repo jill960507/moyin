@@ -364,6 +364,26 @@ async function testPerf(browser, base) {
   await context.close();
 }
 
+async function testIncenseReplay(browser, base) {
+  const context = await browser.newContext(SHORT_PHONE);
+  try {
+    const page = await context.newPage();
+    await page.goto(`${base}docs/perf.html`);
+    await page.getByRole('link', { name: '線香墨煙與渲染效能對照' }).click();
+    const replay = page.getByRole('button', { name: '重播 30 秒' });
+    await replay.click();
+    await page.getByRole('button', { name: '暫停', exact: true }).click();
+    assert.ok(await page.getByRole('button', { name: '繼續', exact: true }).isVisible());
+    assert.match(await text(page, 'status'), /自然飄動/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), SHORT_PHONE.viewport.width);
+    const ink = await page.locator('#right').evaluate(canvas => {
+      const {data} = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      return data.some((value, index) => index % 4 === 3 && value > 20);
+    });
+    assert.ok(ink, '線香原型的畫布應該有煙');
+  } finally { await context.close(); }
+}
+
 (async () => {
   const server = await serve();
   const { base } = server;
@@ -400,6 +420,13 @@ async function testPerf(browser, base) {
       const options = name.startsWith('手機') ? PHONE : DESKTOP;
       await Promise.all(Object.keys(PAGES).map(version => run(version, name, test, options)));
     }
+  }
+  try {
+    await testIncenseReplay(browser, base);
+    console.log('通過　線香墨煙對照頁可重播、暫停及在手機寬度顯示');
+  } catch (err) {
+    failed++;
+    console.log(`失敗　線香墨煙對照頁\n${err.message}`);
   }
   if (perfOnly) await testPerf(browser, base);
   else if (shots) await takeShots(browser, base);
