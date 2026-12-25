@@ -139,6 +139,45 @@ const WEB_ONLY_TESTS = {
   },
 };
 
+/** 墨心圖和題字是 brush.js 算出來的，確認有描上去，而且文字還讀得到。 */
+WEB_ONLY_TESTS.題字描成筆墨後文字還在 = async page => {
+  await page.waitForSelector('.title h1.inked canvas');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(1500);
+  for (const [selector, words] of [['.title h1', '靜心墨引'], ['.inner h2', '修行卷']]) {
+    assert.equal(await page.textContent(selector), words);
+    assert.equal(await page.locator(`${selector} canvas`).count(), 1);
+    const ink = await page.evaluate(selector => {
+      const canvas = document.querySelector(`${selector} canvas`);
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      let dark = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 60) dark++;      // 淡墨很淺，有墨就算
+      return dark / (data.length / 4);
+    }, selector);
+    assert.ok(ink > 0.02, `${selector} 只有 ${ink} 的墨`);
+  }
+};
+
+/** 寬螢幕的項目是直書，第十筆要捲到左邊才看得到。 */
+WEB_ONLY_TESTS.直書時新項目看得到也捲得回去 = async page => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(2300);
+  for (const name of ['七', '八', '九', '這一件的字數比較多會折成兩行才寫得完整件事情']) {
+    await page.fill('#taskInput', name);
+    await page.click('#addForm button');
+  }
+  const inside = nth => page.waitForFunction(nth => {
+    const list = document.getElementById('list').getBoundingClientRect();
+    const item = [...document.querySelectorAll('li.task')].at(nth).getBoundingClientRect();
+    return item.left >= list.left - 1 && item.right <= list.right + 1 && item.bottom <= list.bottom + 1;
+  }, nth);
+  await inside(-1);
+  if (shots) await page.screenshot({ path: path.join(shots, '直書十筆.png') });
+  await page.locator('#list').hover();
+  await page.mouse.wheel(0, -2000);
+  await inside(0);
+};
+
 /** 模擬 resize 事件發生時，卷軸的位置還是舊的。 */
 function delayLayoutOnResize() {
   let rect = null, top = 0, stale = false;
