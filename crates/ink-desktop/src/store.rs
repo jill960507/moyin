@@ -97,18 +97,32 @@ impl JsonStore {
         &self,
         edit: impl FnOnce(&mut Vec<Todo>) -> Result<T, StoreError>,
     ) -> Result<T, StoreError> {
+        // 同時開兩個視窗時，要等另一個存完才能讀，否則會蓋掉它的修改。
+        // `lock` 是檔案，離開這個函式就會關閉，鎖也跟著解開；失敗提早離開時也一樣。
+        let lock = self.lock()?;
         let mut todos = Vec::from(self.list()?);
         let result = edit(&mut todos)?;
         self.save(&Scroll::try_from(todos)?)?;
+        drop(lock);
         Ok(result)
+    }
+
+    /// 鎖住旁邊的 `todos.json.lock`。不直接鎖待辦檔，因為存檔時它會被新檔案換掉。
+    fn lock(&self) -> Result<File, StoreError> {
+        let lock = || {
+            if let Some(folder) = self.path.parent() {
+                fs::create_dir_all(folder)?;
+            }
+            let file = File::create(self.path.with_extension("json.lock"))?;
+            file.lock()?;
+            Ok(file)
+        };
+        lock().map_err(|error| StoreError::Io(self.path.clone(), error))
     }
 
     /// 先寫到旁邊的暫存檔再換名字，寫到一半當機時，舊檔還是完整的。
     fn save(&self, scroll: &Scroll) -> Result<(), StoreError> {
         let write = || {
-            if let Some(folder) = self.path.parent() {
-                fs::create_dir_all(folder)?;
-            }
             let draft = self.path.with_extension("json.tmp");
             let mut file = File::create(&draft)?;
             serde_json::to_writer_pretty(&file, scroll)?;
@@ -248,6 +262,23 @@ mod tests {
         fs::write(&path, &json).unwrap();
         assert!(JsonStore::open(path.clone()).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), json);
+    }
+
+    #[test]
+    fn two_windows_saving_at_once_lose_nothing() {
+        let folder = tempfile::tempdir().unwrap();
+        let add_many = |who: &str| {
+            let mut store = JsonStore::open(todo_file(&folder)).unwrap();
+            for i in 0..MAX_TODOS / 2 {
+                store.add(text(&format!("{who} {i}"))).unwrap();
+            }
+        };
+        std::thread::scope(|scope| {
+            scope.spawn(|| add_many("甲"));
+            scope.spawn(|| add_many("乙"));
+        });
+        let store = JsonStore::open(todo_file(&folder)).unwrap();
+        assert_eq!(store.list().unwrap().todos().len(), MAX_TODOS / 2 * 2);
     }
 
     #[test]
