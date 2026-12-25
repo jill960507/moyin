@@ -381,7 +381,7 @@ async function testIncenseReplay(browser, base) {
     await page.getByRole('button', { name: '暫停', exact: true }).click();
     assert.ok(await page.getByRole('button', { name: '繼續', exact: true }).isVisible());
     assert.match(await text(page, 'status'), /自然飄動.*無法使用 WebGL2/);
-    assert.ok(await page.locator('#mode option[value=renderers]').isDisabled());
+    assert.ok(await page.locator('#mode option[value=renderers]').evaluate(option => option.disabled));
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), SHORT_PHONE.viewport.width);
     const ink = await page.locator('#right').evaluate(canvas => {
       const {data} = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
