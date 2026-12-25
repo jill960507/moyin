@@ -3,6 +3,7 @@
 把單檔 HTML 水墨靜心小遊戲改寫成 Rust 的學習專案，一路練到 WebAssembly、桌面程式和 web 後端。三個方向共用同一個核心，每一步都能單獨開 PR、單獨驗收。
 
 - 完整規劃：[docs/plan.md](docs/plan.md)
+- Rust 教學：[docs/tutorial](docs/tutorial/README.md)，照專案順序講解用到的觀念，手機就能讀
 - 原版遊戲：[reference/zen-ink-scroll.html](reference/zen-ink-scroll.html)，用瀏覽器直接打開就能玩。它是功能和效能的對照組，不會修改。
 
 ## 目前進度
