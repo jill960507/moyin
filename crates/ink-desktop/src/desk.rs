@@ -11,7 +11,7 @@ const NOTICE_SECONDS: f32 = 2.4;
 /// 一次收服好幾件時，每件隔幾秒（和網頁版的 `RELEASE_GAP` 相同）。
 const RELEASE_GAP: f32 = 0.13;
 
-/// `S` 可以是任何能存待辦的型別，這裡只用得到 [`TodoStore`] 規定的四個動作。
+/// `S` 可以是任何能存待辦的型別，這裡只用得到 [`TodoStore`] 規定的動作。
 pub struct Desk<S> {
     store: S,
     /// 上次從 `store` 讀到的內容，讓畫面每一格都有東西畫，不用一直重讀。
@@ -115,16 +115,16 @@ impl<S: TodoStore> Desk<S> {
         if self.release_wait > 0.0 {
             return None;
         }
-        // 等待的期間可能被刪掉或改回未完成，那就不收。
         while let Some(id) = self.releasing.pop_front() {
-            if self.todos.iter().any(|todo| todo.id == id && todo.done) {
-                self.release_wait = RELEASE_GAP;
-                let result = self.store.delete(id);
-                if self.report(result).is_none() {
-                    self.releasing.clear();
-                    return None;
+            let result = self.store.release(id);
+            match self.report(result) {
+                Some(true) => {
+                    self.release_wait = RELEASE_GAP;
+                    return Some(id);
                 }
-                return Some(id);
+                // 等待的期間被刪掉或改回未完成，換下一件。
+                Some(false) => {}
+                None => self.releasing.clear(),
             }
         }
         None
@@ -167,6 +167,7 @@ mod tests {
     use scroll_types::{MAX_TODOS, Scroll};
 
     use super::*;
+    use crate::store::JsonStore;
 
     /// 只存在記憶體裡的版本。測試不用碰檔案，也證明 `Desk` 換一種存法照樣能用。
     #[derive(Default)]
@@ -216,6 +217,13 @@ mod tests {
             self.check()?;
             self.todos.retain(|todo| todo.id != id);
             Ok(())
+        }
+
+        fn release(&mut self, id: i64) -> Result<bool, StoreError> {
+            self.check()?;
+            let before = self.todos.len();
+            self.todos.retain(|todo| todo.id != id || !todo.done);
+            Ok(self.todos.len() < before)
         }
     }
 
@@ -315,6 +323,25 @@ mod tests {
         desk.tick(RELEASE_GAP);
         assert_eq!(desk.release_next(), Some(ids[2]));
         assert_eq!(texts(&desk), ["二"]);
+    }
+
+    #[test]
+    fn a_todo_reopened_in_another_window_is_not_released() {
+        let folder = tempfile::tempdir().unwrap();
+        let open = || Desk::new(JsonStore::open(folder.path().join("todos.json")).unwrap());
+        let mut here = open();
+        for text in ["一", "二", "三"] {
+            write(&mut here, text);
+        }
+        let ids: Vec<_> = here.todos().iter().map(|todo| todo.id).collect();
+        ids.iter().for_each(|&id| here.toggle(id));
+        // 另一個視窗把第一件改回未完成、刪掉第二件，這個視窗還不知道。
+        let mut there = open();
+        there.toggle(ids[0]);
+        there.delete(ids[1]);
+        assert_eq!(release_all(&mut here), [ids[2]]);
+        assert_eq!(texts(&here), ["一"]);
+        assert_eq!(texts(&open()), ["一"]);
     }
 
     #[test]

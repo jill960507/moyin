@@ -15,13 +15,17 @@ use scroll_types::{Scroll, ScrollFull, Todo, TodoText};
 /// 用這個環境變數可以改變待辦檔的位置。
 pub const PATH_VAR: &str = "MOYIN_TODOS";
 
-/// 能存放待辦的地方。四個動作剛好對應後端 `scroll-api` 的 GET、POST、PATCH、DELETE。
+/// 能存放待辦的地方。前四個動作剛好對應後端 `scroll-api` 的 GET、POST、PATCH、DELETE。
 pub trait TodoStore {
     fn list(&self) -> Result<Scroll, StoreError>;
     /// 新增一筆未完成的待辦，編號由存放的地方決定。
     fn add(&mut self, text: TodoText) -> Result<Todo, StoreError>;
     fn set_done(&mut self, id: i64, done: bool) -> Result<(), StoreError>;
     fn delete(&mut self, id: i64) -> Result<(), StoreError>;
+    /// 收服一筆已完成的待辦，回傳有沒有收掉。
+    ///
+    /// 畫面上的內容可能是舊的，例如另一個視窗剛把它改回未完成，所以要看實際存的狀態。
+    fn release(&mut self, id: i64) -> Result<bool, StoreError>;
 }
 
 #[derive(Debug)]
@@ -170,6 +174,14 @@ impl TodoStore for JsonStore {
             let index = todos.iter().position(|todo| todo.id == id);
             todos.remove(index.ok_or(StoreError::NotFound)?);
             Ok(())
+        })
+    }
+
+    fn release(&mut self, id: i64) -> Result<bool, StoreError> {
+        self.change(|todos| {
+            let before = todos.len();
+            todos.retain(|todo| todo.id != id || !todo.done);
+            Ok(todos.len() < before)
         })
     }
 }
