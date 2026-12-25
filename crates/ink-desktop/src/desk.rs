@@ -4,7 +4,7 @@ use std::collections::VecDeque;
 
 use scroll_types::{MAX_TEXT_CHARS, Todo, TodoText};
 
-use crate::store::{StoreError, TodoStore};
+use crate::store::{News, StoreError, TodoStore};
 
 /// 提示訊息顯示幾秒。
 const NOTICE_SECONDS: f32 = 2.4;
@@ -21,6 +21,10 @@ pub struct Desk<S> {
     /// 等著化成墨煙的待辦編號。輪到之前仍留在卷軸上，中途關掉也不會弄丟。
     releasing: VecDeque<i64>,
     release_wait: f32,
+    /// 上一次同步有沒有連上後端。
+    synced: bool,
+    /// 共用的卷軸已滿，有幾件只留在這裡。
+    waiting: usize,
 }
 
 struct Notice {
@@ -37,6 +41,8 @@ impl<S: TodoStore> Desk<S> {
             notice: None,
             releasing: VecDeque::new(),
             release_wait: 0.0,
+            synced: false,
+            waiting: 0,
         };
         desk.reload();
         desk
@@ -53,6 +59,10 @@ impl<S: TodoStore> Desk<S> {
 
     pub fn notice(&self) -> Option<&str> {
         self.notice.as_ref().map(|notice| notice.text.as_str())
+    }
+
+    pub fn synced(&self) -> bool {
+        self.synced
     }
 
     /// 在輸入框打一個字。Enter、退格這類控制字元不是內容，超過字數上限的也不收。
@@ -130,14 +140,29 @@ impl<S: TodoStore> Desk<S> {
         None
     }
 
-    /// 過了 `dt` 秒。
+    /// 過了 `dt` 秒。順便看看背景的同步有沒有結果。
     pub fn tick(&mut self, dt: f32) {
+        if let Some(news) = self.store.news() {
+            self.hear(news);
+        }
         self.release_wait -= dt;
         if let Some(notice) = &mut self.notice {
             notice.seconds_left -= dt;
             if notice.seconds_left <= 0.0 {
                 self.notice = None;
             }
+        }
+    }
+
+    /// 同步過了，不管成敗都重讀：別的裝置或另一個視窗可能改過。
+    fn hear(&mut self, news: News) {
+        self.reload();
+        self.synced = news != News::Offline;
+        if let News::Synced { waiting } = news {
+            if waiting > self.waiting {
+                self.notify(format!("共用的卷軸已滿，{waiting} 件先留在這裡"));
+            }
+            self.waiting = waiting;
         }
     }
 
@@ -149,7 +174,7 @@ impl<S: TodoStore> Desk<S> {
 
     fn reload(&mut self) {
         match self.store.list() {
-            Ok(scroll) => self.todos = scroll.into(),
+            Ok(todos) => self.todos = todos,
             Err(error) => self.notify(error.to_string()),
         }
     }
@@ -164,7 +189,7 @@ impl<S: TodoStore> Desk<S> {
 
 #[cfg(test)]
 mod tests {
-    use scroll_types::{MAX_TODOS, Scroll};
+    use scroll_types::{MAX_TODOS, ScrollFull, can_add};
 
     use super::*;
     use crate::store::JsonStore;
@@ -174,12 +199,13 @@ mod tests {
     struct MemoryStore {
         todos: Vec<Todo>,
         next_id: i64,
-        offline: bool,
+        broken: bool,
+        news: Option<News>,
     }
 
     impl MemoryStore {
         fn check(&self) -> Result<(), StoreError> {
-            if self.offline {
+            if self.broken {
                 return Err(StoreError::NoHome);
             }
             Ok(())
@@ -187,22 +213,23 @@ mod tests {
     }
 
     impl TodoStore for MemoryStore {
-        fn list(&self) -> Result<Scroll, StoreError> {
+        fn list(&self) -> Result<Vec<Todo>, StoreError> {
             self.check()?;
-            Ok(Scroll::try_from(self.todos.clone())?)
+            Ok(self.todos.clone())
         }
 
         fn add(&mut self, text: TodoText) -> Result<Todo, StoreError> {
             self.check()?;
-            let mut scroll = self.list()?;
+            if !can_add(self.todos.len()) {
+                return Err(ScrollFull.into());
+            }
             self.next_id += 1;
             let todo = Todo {
                 id: self.next_id,
                 text,
                 done: false,
             };
-            scroll.push(todo.clone())?;
-            self.todos = scroll.into();
+            self.todos.push(todo.clone());
             Ok(todo)
         }
 
@@ -224,6 +251,10 @@ mod tests {
             let before = self.todos.len();
             self.todos.retain(|todo| todo.id != id || !todo.done);
             Ok(self.todos.len() < before)
+        }
+
+        fn news(&mut self) -> Option<News> {
+            self.news.take()
         }
     }
 
@@ -328,7 +359,9 @@ mod tests {
     #[test]
     fn a_todo_reopened_in_another_window_is_not_released() {
         let folder = tempfile::tempdir().unwrap();
-        let open = || Desk::new(JsonStore::open(folder.path().join("todos.json")).unwrap());
+        let path = folder.path().join("todos.json");
+        std::fs::write(&path, "[]").unwrap();
+        let open = || Desk::new(JsonStore::open(path.clone()).unwrap());
         let mut here = open();
         for text in ["一", "二", "三"] {
             write(&mut here, text);
@@ -350,13 +383,41 @@ mod tests {
         write(&mut desk, "泡一壺茶");
         let id = desk.todos()[0].id;
         desk.toggle(id);
-        desk.store.offline = true;
+        desk.store.broken = true;
         desk.delete(id);
         assert!(release_all(&mut desk).is_empty());
         assert!(!write(&mut desk, "散步"));
         assert_eq!(texts(&desk), ["泡一壺茶"]);
         assert_eq!(desk.draft(), "散步");
         assert!(desk.notice().is_some());
+    }
+
+    #[test]
+    fn syncing_refreshes_the_scroll_and_reports_leftovers_once() {
+        let mut desk = desk();
+        write(&mut desk, "泡一壺茶");
+        let elsewhere = Todo {
+            id: 99,
+            text: TodoText::try_from("散步".to_owned()).unwrap(),
+            done: false,
+        };
+        desk.store.todos.push(elsewhere);
+        desk.store.news = Some(News::Synced { waiting: 2 });
+        desk.tick(0.0);
+        assert_eq!(texts(&desk), ["泡一壺茶", "散步"]);
+        assert!(desk.synced());
+        assert!(desk.notice().unwrap().contains("2 件"));
+
+        // 狀況沒變就不用一直提醒，斷線也不打擾。
+        desk.tick(NOTICE_SECONDS);
+        desk.store.news = Some(News::Synced { waiting: 2 });
+        desk.tick(0.0);
+        assert_eq!(desk.notice(), None);
+        desk.store.news = Some(News::Offline);
+        desk.tick(0.0);
+        assert!(!desk.synced());
+        assert_eq!(desk.notice(), None);
+        assert_eq!(texts(&desk), ["泡一壺茶", "散步"]);
     }
 
     #[test]

@@ -7,12 +7,15 @@
 | 項目 | 狀態 |
 | --- | --- |
 | 桌面版在 Linux 上打字、新增、完成、刪除、收服、重開 | 試過，見 [tools/test-desktop](../tools/test-desktop/run.sh) |
+| 桌面版在 Linux 上和後端、網頁版同步 | 試過，見 [tools/test-desktop/sync.sh](../tools/test-desktop/sync.sh) |
 | 桌面版編成 Windows 的 `.exe` | 試過，在 Linux 上用 `x86_64-pc-windows-gnu` 編成 |
 | 那個 `.exe` 能打開、輸入英文並存檔 | 試過，用 Wine（在 Linux 上執行 Windows 程式的工具） |
+| 桌面版存檔和同步的測試，編成 Windows 版 | 試過，用 Wine 執行，連的是真的後端 |
 | 後端編成 Windows 的 `.exe` | 試過，同樣在 Linux 上編成 |
 | 安裝 Rust 和 Visual Studio | **沒有試過**，依照官方文件整理 |
 | 用微軟注音打字、標楷體的顯示、流暢度 | **沒有試過** |
 | 用 PowerShell 操作後端 | **沒有試過** |
+| 桌面版、網頁版和後端在 Windows 上一起同步 | **沒有試過** |
 
 ## 1. 安裝 Rust
 
@@ -74,15 +77,34 @@ cargo run --release -p ink-desktop
 
 `$env:` 設定的值只在目前這個 PowerShell 視窗有效。
 
-## 4. 啟動後端
+## 4. 啟動後端並同步
 
-目前桌面版和後端還沒有連在一起，這一步只是單獨試試看後端。
+桌面版不需要後端也能用。開著後端時，它會和網頁版共用同一份待辦。
 
 ```powershell
 cargo run --release -p scroll-api
 ```
 
 看到程式停在那裡就是正在等人連線，按 Ctrl + C 可以關掉。資料存在目前資料夾的 `moyin.db`。
+
+### 和桌面版、網頁版同步
+
+1. 後端開著，在另一個 PowerShell 打開桌面版（第 3 步的指令）。如果桌面版已經開著，最多等 10 秒。
+2. 「已圓滿」的數字右邊出現小綠點，就是連上了。
+3. 要連網頁版的話，再開一個 PowerShell，在專案資料夾執行下面的指令，然後用瀏覽器打開 <http://localhost:8000>。需要先裝 [Python](https://www.python.org/downloads/windows/)。
+
+   ```powershell
+   py -m http.server 8000 --bind 127.0.0.1 -d docs
+   ```
+
+4. 在網頁新增一筆，最多 10 秒後桌面版就看得到。反過來，在桌面版新增後切回網頁，網頁就會更新。
+5. 在後端的視窗按 Ctrl + C 關掉它。綠點會消失，但兩邊都還能用。再啟動後端，桌面版會自己接上，網頁要切回那一頁才會馬上接上。
+
+3000 埠被別的程式用掉時，兩個 PowerShell 都要先設定同一個位址，例如 `$env:MOYIN_ADDR = "127.0.0.1:3001"`，網頁則打開 <http://localhost:8000/?port=3001>。
+
+合併的規則在[待辦同步規則](sync.md)。
+
+### 直接操作後端
 
 另外開一個 PowerShell 來試：
 
@@ -102,16 +124,16 @@ Invoke-RestMethod "$url/$id" -Method Patch -ContentType "application/json" -Body
 Invoke-RestMethod "$url/$id" -Method Delete
 ```
 
-想讓網頁版和這個後端同步，看[待辦同步規則](sync.md)的「在自己的電腦上試」。
-
 ## 遇到問題
 
 | 看到的訊息或狀況 | 原因和做法 |
 | --- | --- |
 | `linker 'link.exe' not found` | 沒有裝好 C++ 工具，回到第 1 步 |
+| 桌面版沒有出現小綠點 | 看桌面版的終端機印出的原因。常見的是後端沒開，或兩邊的 `MOYIN_ADDR` 不一樣 |
+| `無法啟動：MOYIN_ADDR 只能用本機位址` | 這個環境變數寫錯了，要寫成 `127.0.0.1:3000` 這種格式 |
 | 找不到 `cargo` | 安裝後沒有重新開 PowerShell |
 | `無法啟動：找不到中文字型` | 桌面版會找標楷體和微軟正黑體。兩個都沒有時，用 `$env:MOYIN_FONT = "字型檔的完整路徑"` 指定一個 `.ttf` 或 `.ttc` |
-| `無法啟動：……的內容讀不懂` | `todos.json` 壞了或超過上限。程式不會覆蓋它，請修好內容，或把檔案移到別的地方再重開 |
+| `無法啟動：……的內容讀不懂` | `todos.json` 壞了。程式不會覆蓋它，請修好內容，或把檔案移到別的地方再重開 |
 | 某些很少見的字打不出來 | macroquad 目前收不到輸入法送出的罕用字（Unicode 編號超過 FFFF 的字，例如「𠮷」），可以改用貼上，但字型不一定有這個字 |
 | 記憶體用了約 350 MB | 大部分是把整套中文字型讀進來，屬於正常情況 |
 | 中文輸入法切不回英文 | macroquad 會讓輸入法保持開啟，請用輸入法自己的中英切換鍵（微軟注音是 Shift） |

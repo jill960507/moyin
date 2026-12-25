@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 在虛擬螢幕上打開桌面版，用滑鼠和鍵盤實際操作一遍，檢查存下來的待辦並截圖。
 # 需要 Linux、Xvfb、xdotool、ImageMagick 和 jq。用法：run.sh [放截圖的資料夾]
+# 和後端、網頁版同步的測試在 sync.sh。
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -10,6 +11,10 @@ work=$(mktemp -d)
 shots=${1:-$work}
 mkdir -p "$shots"
 export MOYIN_TODOS="$work/todos.json"
+# 從空的卷軸開始，不放預設的兩項。
+echo '[]' >"$MOYIN_TODOS"
+# 這裡不測同步，用一個沒有後端的埠號，免得連到真的待辦。
+export MOYIN_ADDR=127.0.0.1:9
 
 cargo build --release --locked -p ink-desktop
 exe="${CARGO_TARGET_DIR:-target}/release/ink-desktop"
@@ -38,7 +43,7 @@ shot() { import -window root "$shots/$1.png"; }
 # 檢查待辦檔：內容要和預期的「文字:完成」清單相同。
 expect() {
     local now
-    now=$(jq -r 'map("\(.text):\(.done)") | join(" ")' "$MOYIN_TODOS")
+    now=$(jq -r '.todos | map("\(.text):\(.done)") | join(" ")' "$MOYIN_TODOS")
     [ "$now" = "$1" ] || fail "應該是「$1」，實際是「$now」"
     echo "通過：$2"
 }

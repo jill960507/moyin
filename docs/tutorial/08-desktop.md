@@ -88,7 +88,8 @@ pub fn toggle(&mut self, id: i64) {
 
 ```rust
 pub trait TodoStore {
-    fn list(&self) -> Result<Scroll, StoreError>;
+    /// 全部的待辦。和別台裝置合併後可能暫時超過上限，所以不是 `Scroll`。
+    fn list(&self) -> Result<Vec<Todo>, StoreError>;
     /// 新增一筆未完成的待辦，編號由存放的地方決定。
     fn add(&mut self, text: TodoText) -> Result<Todo, StoreError>;
     fn set_done(&mut self, id: i64, done: bool) -> Result<(), StoreError>;
@@ -118,8 +119,8 @@ impl<S: TodoStore> Desk<S> {
 出處：[ink-desktop/src/store.rs](../../crates/ink-desktop/src/store.rs) 的 `JsonStore::set_done`
 
 ```rust
-self.change(|todos| {
-    let todo = todos.iter_mut().find(|todo| todo.id == id);
+self.change(|scroll| {
+    let todo = scroll.todos.iter_mut().find(|todo| todo.id == id);
     todo.ok_or(StoreError::NotFound)?.done = done;
     Ok(())
 })
