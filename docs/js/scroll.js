@@ -1,4 +1,4 @@
-// 卷軸待辦清單，行為和原版相同，也沿用同一個 localStorage 鍵。
+// 卷軸待辦清單，行為和原版相同（只改了輸入框的用詞），也沿用同一個 localStorage 鍵。
 // 「最多幾筆」由 Rust 的 scroll-types 決定，從參數傳進來。
 
 const STORE_KEY = 'zen-ink-scroll-tasks-v1';
@@ -68,7 +68,7 @@ export function createScroll({MAX_TASKS, canAdd, onRelease}){
     countEl.textContent = `${tasks.length} / ${MAX_TASKS}`;
     countEl.classList.toggle('full', full);
     doneEl.textContent = tasks.filter(t => t.done).length;
-    inputEl.placeholder = full ? `卷軸已滿（${MAX_TASKS}/${MAX_TASKS}），請先圓滿舊課` : '寫下一件今日功課…';
+    inputEl.placeholder = full ? '卷已滿，請先圓滿舊課' : '今日欲修何事……';
     emptyEl.classList.toggle('show', tasks.length === 0);
   }
 

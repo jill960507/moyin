@@ -3,6 +3,7 @@
 import init, { InkWorld, canAddTodo, maxTodos, strandFields } from '../pkg/ink_web.js';
 import { buildPaper } from './paper.js';
 import { SMOKE_SCALE, drawSmoke, strandReader } from './smoke.js';
+import { ageScroll } from './aging.js';
 import { inkText } from './brush.js';
 import { HOLD_CLEAR, buildHeart, drawHeart } from './heart.js';
 import { createScroll } from './scroll.js';
@@ -50,6 +51,8 @@ Promise.allSettled([...headings].map(el => document.fonts.load('40px "Yuji Boku"
 // 呼吸提示畫在畫布上，瀏覽器不會自動載入它的字型。
 document.fonts.load('20px "Yuji Syuku"', '吸氣呼長按引墨歸心一念不生如止水').catch(() => {});
 
+ageScroll(scrollEl);
+
 /* ---------- 啟動 ---------- */
 
 async function start(){
@@ -76,7 +79,7 @@ async function start(){
     world.resize(area.w, area.h, area.cx, area.cy);
     R = world.heartRadius();
     // 重畫筆墨比較花時間，等視窗大小停下來再做，之前先縮放舊圖。
-    schedulePaper(140, () => { art = buildHeart(R, screen.DPR); inkHeadings(); });
+    schedulePaper(140, () => { art = buildHeart(R, screen.DPR); inkHeadings(); ageScroll(scrollEl); });
   };
   window.addEventListener('resize', relayout);
   // iPhone 上 resize 事件發生時，卷軸可能還在舊位置，算出的墨心會被卷軸蓋住。

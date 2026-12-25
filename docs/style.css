@@ -38,6 +38,13 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper);color:v
 .rod{position:relative;flex:none;height:22px;margin:0 -10px;border-radius:11px;z-index:2;
   background:linear-gradient(180deg,#8d5934 0%,#5c341b 28%,#2c170a 56%,#4a2a14 80%,#70452a 100%);
   box-shadow:inset 0 1px 0 rgba(255,222,170,.35),inset 0 -2px 3px rgba(0,0,0,.45)}
+.rod{filter:saturate(.62) brightness(.92)}
+.rod .knob.r{transform:translateY(-50%) rotate(2.5deg)}
+/* 木軸的刮痕 */
+.rod{background:
+    linear-gradient(97deg,transparent 21%,rgba(226,196,150,.4) 21.2%,transparent 21.7%,transparent 58%,rgba(226,196,150,.3) 58.2%,transparent 59.1%,transparent 83%,rgba(12,6,2,.55) 83.2%,transparent 83.9%),
+    linear-gradient(84deg,transparent 36%,rgba(12,6,2,.5) 36.2%,transparent 36.8%,transparent 70%,rgba(226,196,150,.28) 70.2%,transparent 72%),
+    linear-gradient(180deg,#8d5934 0%,#5c341b 28%,#2c170a 56%,#4a2a14 80%,#70452a 100%)}
 .rod::before{content:"";position:absolute;top:0;bottom:0;left:12px;right:12px;border-left:3px solid var(--gold);border-right:3px solid var(--gold);opacity:.9}
 .rod::after{content:"";position:absolute;left:18px;right:18px;top:4px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,rgba(255,225,180,.28),transparent)}
 .knob{position:absolute;top:50%;width:24px;height:32px;transform:translateY(-50%);border-radius:7px;
@@ -54,6 +61,8 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper);color:v
     var(--scroll-paper);
   border-left:2px solid #b8955a;border-right:2px solid #b8955a;
   box-shadow:inset 6px 0 0 #e8ddc3,inset -6px 0 0 #e8ddc3,inset 7px 0 0 var(--gold-soft),inset -7px 0 0 var(--gold-soft)}
+/* 舊痕由 js/aging.js 畫，蓋在錦緞和紙上、字的下面。 */
+.wear{position:absolute;left:0;top:0;pointer-events:none}
 @keyframes unroll{from{height:0}to{height:calc(100% - 44px)}}
 
 .brocade{flex:none;height:30px;
@@ -65,11 +74,11 @@ html,body{width:100%;height:100%;overflow:hidden;background:var(--paper);color:v
 .brocade.top{border-bottom:2px solid var(--gold);box-shadow:0 1px 0 #7d6334}
 .brocade.bottom{border-top:2px solid var(--gold);box-shadow:0 -1px 0 #7d6334}
 
-.inner{flex:1;min-height:0;display:flex;flex-direction:column;padding:18px 24px 16px;position:relative}
+.inner{flex:1;min-height:0;display:flex;flex-direction:column;padding:18px 24px 16px;position:relative;z-index:1}
 .inner header{text-align:center;padding-bottom:12px;border-bottom:1px solid rgba(150,115,60,.38);margin-bottom:6px;position:relative}
 .inner header::after{content:"";position:absolute;left:50%;bottom:-5px;width:9px;height:9px;transform:translateX(-50%) rotate(45deg);background:var(--scroll-paper);border:1px solid var(--gold)}
 .inner h2{font-family:var(--brush);font-size:34px;letter-spacing:.5em;padding-left:.5em;color:#24201c;font-weight:400}
-.inner .meta{font-family:var(--kai);font-size:13.5px;color:#7b6e5e;letter-spacing:.14em;margin-top:4px}
+.inner .meta{font-family:var(--kai);font-size:13.5px;color:#5f5344;letter-spacing:.14em;margin-top:4px}
 .inner .meta .full{color:var(--vermilion)}
 
 .listwrap{flex:1;min-height:0;position:relative}
@@ -89,9 +98,9 @@ li.pop .check{animation:pop .45s ease}
 @keyframes pop{0%{transform:scale(1)}40%{transform:scale(1.22);box-shadow:0 0 0 7px rgba(20,17,16,.10)}100%{transform:scale(1)}}
 .txt{flex:1;min-width:0;word-break:break-word;cursor:pointer;transition:color .45s}
 .txt span{background-image:linear-gradient(rgba(168,50,31,.85),rgba(168,50,31,.85));background-repeat:no-repeat;background-position:0 60%;background-size:0% 2px;transition:background-size .6s ease}
-li.done .txt{color:#9d9283}
+li.done .txt{color:#7d705f}
 li.done .txt span{background-size:100% 2px}
-.del{flex:none;width:22px;height:22px;margin-top:1px;border:none;background:none;border-radius:50%;color:#8a7a68;font-size:13px;cursor:pointer;opacity:0;transition:opacity .2s,background .2s,color .2s}
+.del{flex:none;width:22px;height:22px;margin-top:1px;border:none;background:none;border-radius:50%;color:#5f5140;font-size:13px;cursor:pointer;opacity:0;transition:opacity .2s,background .2s,color .2s}
 li.task:hover .del{opacity:.65}
 .del:hover{opacity:1!important;color:var(--vermilion);background:rgba(168,50,31,.08)}
 @media (hover:none){.del{opacity:.4}}
@@ -101,12 +110,14 @@ li.out{animation:inkOut .9s ease forwards;pointer-events:none}
 @keyframes inkOut{0%{opacity:1;filter:blur(0);transform:none}100%{opacity:0;filter:blur(9px);transform:translateX(-38px) scale(.95);letter-spacing:.3em}}
 
 form.add{display:flex;gap:8px;padding-top:12px;margin-top:6px;border-top:1px solid rgba(150,115,60,.38)}
-form.add input{flex:1;min-width:0;background:rgba(255,253,247,.62);border:1px solid rgba(140,108,60,.45);border-radius:3px;padding:9px 11px;font-family:var(--serif);font-size:14.5px;color:#2b2621;outline:none;transition:border-color .2s,box-shadow .2s}
-form.add input::placeholder{color:#a7998a}
-form.add input:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(201,163,92,.22)}
-form.add button{flex:none;font-family:var(--kai);font-size:16px;letter-spacing:.2em;padding:0 12px 0 16px;color:#f5ead8;background:linear-gradient(180deg,#3d2c1f,#1e1610);border:1px solid var(--gold);border-radius:3px;cursor:pointer;transition:background .25s,transform .1s}
-form.add button:hover{background:linear-gradient(180deg,#b23d28,#7e2516)}
-form.add button:active{transform:translateY(1px)}
+/* 輸入框是一道墨線，送出鈕是一方朱印 */
+form.add input{flex:1;min-width:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 10' preserveAspectRatio='none'%3E%3Cpath d='M1 5.6Q4 2.6 12 3.3Q80 5 150 4.1Q230 3 299 4.9Q240 5.2 206 5.8Q120 7.4 60 7.1Q14 8.6 5 7.6Q1 7 1 5.6Z' fill='%232a2420'/%3E%3Cpath d='M190 6.9Q240 5.9 284 6.1Q240 6.7 190 7.4Z' fill='%232a2420' opacity='.5'/%3E%3C/svg%3E") 0 100%/100% 9px no-repeat;border:0;border-radius:0;padding:9px 4px 12px;font-family:var(--kai);font-size:16.5px;letter-spacing:.06em;color:#2b2621;outline:none}
+form.add input::placeholder{color:#7d6f58}
+form.add input:focus{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 10' preserveAspectRatio='none'%3E%3Cpath d='M1 5.6Q4 2.6 12 3.3Q80 5 150 4.1Q230 3 299 4.9Q240 5.2 206 5.8Q120 7.4 60 7.1Q14 8.6 5 7.6Q1 7 1 5.6Z' fill='%23a8321f'/%3E%3Cpath d='M190 6.9Q240 5.9 284 6.1Q240 6.7 190 7.4Z' fill='%23a8321f' opacity='.5'/%3E%3C/svg%3E")}
+form.add button{flex:none;align-self:center;font-family:var(--kai);font-size:17px;letter-spacing:.12em;padding:8px 9px 8px 11px;color:#f6e9dc;background:var(--vermilion);border:0;border-radius:5px 3px 6px 4px;transform:rotate(-2.5deg);box-shadow:inset 0 0 0 2px var(--vermilion),inset 0 0 0 3.2px rgba(246,233,220,.78),inset 0 0 9px 2px rgba(0,0,0,.28);opacity:.92;cursor:pointer;transition:opacity .25s,transform .1s}
+form.add button:hover{opacity:1}
+form.add button:focus-visible{outline:2px solid #2a2420;outline-offset:3px}
+form.add button:active{transform:rotate(-2.5deg) scale(.95)}
 form.add.shake{animation:shake .42s}
 @keyframes shake{0%,100%{transform:none}20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
 

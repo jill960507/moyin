@@ -3,20 +3,20 @@
 
 const INK = [26, 23, 21];
 const PAPER = [244, 239, 228];
-const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
-const smooth = (a, b, v) => { const t = clamp((v - a)/(b - a)); return t*t*(3 - 2*t); };
-const mix = (a, b, t) => a + (b - a)*t;
+export const clamp = v => v < 0 ? 0 : v > 1 ? 1 : v;
+export const smooth = (a, b, v) => { const t = clamp((v - a)/(b - a)); return t*t*(3 - 2*t); };
+export const mix = (a, b, t) => a + (b - a)*t;
 
 /* ---------- 雜訊：讓邊緣和濃淡不規則 ---------- */
 const TABLE = new Float32Array(65536);
 { let s = 20251; for (let i=0;i<TABLE.length;i++){ s = (s*1103515245 + 12345) & 0x7fffffff; TABLE[i] = (s >> 8 & 0xffff)/65535; } }
-function noise(x, y){
+export function noise(x, y){
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
   const u = fx*fx*(3 - 2*fx), v = fy*fy*(3 - 2*fy);
   const at = (i, j) => TABLE[((i & 255) << 8) | (j & 255)];
   return mix(mix(at(xi,yi), at(xi+1,yi), u), mix(at(xi,yi+1), at(xi+1,yi+1), u), v);
 }
-const fbm = (x, y) => noise(x,y)*0.55 + noise(x*2.1+17, y*2.1+5)*0.3 + noise(x*4.3+41, y*4.3+29)*0.15;
+export const fbm = (x, y) => noise(x,y)*0.55 + noise(x*2.1+17, y*2.1+5)*0.3 + noise(x*4.3+41, y*4.3+29)*0.15;
 
 /** 每個點問一次 `shade(x, y)`，座標以墨心半徑為 1，回傳 [墨的濃度, 紙的濃度]。 */
 function paint(R, extent, shade){
