@@ -205,6 +205,47 @@ async function takeShots(browser, base) {
   }
 }
 
+/** 同一批墨煙分別用原版和網頁版的畫法各畫一次，回傳差多少。 */
+const compareLook = page => page.evaluate(async () => {
+  const { createOriginal } = await import('./pkg/original.js');
+  const { drawSmoke } = await import('./js/smoke.js');
+  const W = 900, H = 600, DT = 1 / 60, STEPS = 400, PAPER = 245;
+  const context = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d');
+  const sctx = context(W / 2, H / 2);
+  const area = { x: 0, y: 0, w: W, h: H, cx: W / 2, cy: H / 2, R: 63 };
+  const before = { ctx: context(W, H), smoke: sctx.canvas, sctx, W, H, DPR: 1, area };
+  const after = { ctx: context(W, H), W, H };
+  const game = createOriginal(before);
+  for (let i = 0; i < 12; i++) game.spawnRandom();
+  for (let i = 0; i < STEPS; i++) game.step(DT);
+  const strands = game.wisps.map(w => ({
+    nodes: Float32Array.from(w.nodes.flatMap(({ x, y }) => [x, y])), n: w.nodes.length,
+    phase: w.seed, width: w.base, dissolve: w.dissolve, vis: w.born * (1 - w.dissolve) ** 1.4,
+    r: w.ink[0], g: w.ink[1], b: w.ink[2],
+  }));
+  for (const { ctx } of [before, after]) { ctx.fillStyle = `rgb(${PAPER},${PAPER},${PAPER})`; ctx.fillRect(0, 0, W, H); }
+  game.draw();
+  drawSmoke(after, strands, STEPS * DT);
+  const [a, b] = [before, after].map(({ ctx }) => ctx.getImageData(0, 0, W, H).data);
+  let difference = 0, inkBefore = 0, inkAfter = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    difference += Math.abs(a[i] - b[i]); inkBefore += PAPER - a[i]; inkAfter += PAPER - b[i];
+  }
+  return { difference: difference / inkBefore, ink: inkAfter / inkBefore };
+});
+
+async function testLook(browser, base) {
+  const context = await browser.newContext(DESKTOP);
+  const page = await context.newPage();
+  await page.goto(`${base}docs/perf.html`);
+  const { difference, ink } = await compareLook(page);
+  await context.close();
+  const percent = x => `${(x * 100).toFixed(1)}%`;
+  const detail = `每一點的濃淡差 ${percent(difference)}，總墨量是原版的 ${percent(ink)}`;
+  assert.ok(difference < 0.12 && Math.abs(ink - 1) < 0.08, detail);
+  return detail;
+}
+
 async function testPerf(browser, base) {
   const context = await browser.newContext(DESKTOP);
   const page = await context.newPage();
@@ -243,6 +284,12 @@ async function testPerf(browser, base) {
   };
   const perfOnly = args.includes('--perf');
   if (!perfOnly) {
+    try {
+      console.log(`通過　暈染和原版接近（${await testLook(browser, base)}）`);
+    } catch (err) {
+      failed++;
+      console.log(`失敗　暈染和原版接近\n${err.message}`);
+    }
     await Promise.all(Object.entries(WEB_ONLY_TESTS).map(([name, test]) =>
       run('網頁版', name, test, SHORT_PHONE, delayLayoutOnResize)));
     for (const [name, test] of Object.entries(TESTS)) {

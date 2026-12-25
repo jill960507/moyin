@@ -7,7 +7,7 @@
 
 ## 目前進度
 
-P2：網頁版可以玩了。墨煙怎麼動由 Rust 編成的 wasm 計算；墨煙的畫法沿用原版，題字和中心太極改成毛筆字體和筆墨風格（`docs/js/brush.js`），卷軸加上破損和水漬（`docs/js/aging.js`）。`ink-desktop` 和 `scroll-api` 仍是骨架，外部套件（macroquad、axum 等）等用到的階段再加。
+P2：網頁版可以玩了。墨煙怎麼動由 Rust 編成的 wasm 計算，墨煙的樣子照原版，但暈染改成共用小圖放大，不再逐縷做模糊。題字和中心太極改成毛筆字體和筆墨風格（`docs/js/brush.js`），卷軸改成破舊的古卷（`docs/js/aging.js`）。`ink-desktop` 和 `scroll-api` 仍是骨架，外部套件（macroquad、axum 等）等用到的階段再加。
 
 墨煙的數值（滋生間隔、數量上限、收服距離等）集中在 `crates/ink-core/src/tuning.rs`，註解標明對應原版的哪一段。
 
@@ -30,7 +30,7 @@ P2：網頁版可以玩了。墨煙怎麼動由 Rust 編成的 wasm 計算；墨
 | 位置 | 內容 |
 | --- | --- |
 | `docs/index.html`、`docs/style.css`、`docs/js/` | 手寫的畫面和操作 |
-| `docs/perf.html` | 效能頁，比較原版 JS 和 wasm 版 |
+| `docs/perf.html` | 效能頁，比較原版和 Rust 版各撐得住幾縷墨煙 |
 | `docs/pkg/` | 由 `scripts/build-web.sh` 產生，不要手動修改 |
 
 改了 `ink-core`、`scroll-types` 或 `ink-web` 之後要重新建置：
