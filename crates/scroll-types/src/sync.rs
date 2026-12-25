@@ -86,7 +86,11 @@ impl LocalScroll {
         let mut todos = base.clone();
         todos.extend(reply.waiting);
         // 送出之後才刪除的。
-        todos.retain(|todo| find(sent, todo.id).is_none() || find(&self.todos, todo.id).is_some());
+        todos.retain(|todo| {
+            let deleted = find(sent, todo.id)
+                .filter(|before| find(&self.todos, todo.id).is_none() && !reopened(before, todo));
+            deleted.is_none()
+        });
         for mine in &self.todos {
             match (find(sent, mine.id), find_mut(&mut todos, mine.id)) {
                 // 送出之後才新增的。
@@ -112,15 +116,16 @@ pub struct Merged {
 
 /// 後端把裝置送來的卷軸併進自己的卷軸。`was_removed` 回答某個編號以前有沒有被刪除過。
 pub fn merge(server: Scroll, was_removed: impl Fn(i64) -> bool, device: &LocalScroll) -> Merged {
+    let mut todos: Vec<Todo> = server.into();
     let removed: Vec<i64> = device
         .base
         .iter()
+        .filter(|base| find(&device.todos, base.id).is_none() && !was_removed(base.id))
+        .filter(|base| !find(&todos, base.id).is_some_and(|todo| reopened(base, todo)))
         .map(|todo| todo.id)
-        .filter(|&id| find(&device.todos, id).is_none() && !was_removed(id))
         .collect();
 
     // 先刪再加，空出來的位置才能馬上用。
-    let mut todos: Vec<Todo> = server.into();
     todos.retain(|todo| !removed.contains(&todo.id));
 
     let mut waiting = Vec::new();
@@ -154,6 +159,13 @@ pub fn merge(server: Scroll, was_removed: impl Fn(i64) -> bool, device: &LocalSc
         },
         removed,
     }
+}
+
+/// 裝置看到時已完成，後端卻已經改回未完成。
+///
+/// 裝置是因為完成了才收服（刪除）它，別處改回來就代表還要做，所以不能刪。
+fn reopened(seen: &Todo, now: &Todo) -> bool {
+    seen.done && !now.done
 }
 
 fn find(todos: &[Todo], id: i64) -> Option<&Todo> {

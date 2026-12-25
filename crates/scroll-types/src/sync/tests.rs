@@ -118,6 +118,32 @@ fn deletion_wins_over_a_change_and_does_not_come_back() {
     assert_eq!(a, b);
 }
 
+/// 這台收服已完成的待辦時，不知道別台剛把它改回未完成。
+#[test]
+fn a_todo_reopened_elsewhere_is_not_released() {
+    let (mut a, mut b, mut server) = synced_pair();
+    set_done(&mut a, 10, true);
+    set_done(&mut a, 20, true);
+    sync(&mut a, &mut server);
+    sync(&mut b, &mut server);
+    set_done(&mut b, 10, false);
+    set_done(&mut b, 20, false);
+    sync(&mut b, &mut server);
+
+    // 一件在同步前收服，一件在等回覆時收服。
+    remove(&mut a, 10);
+    a.prepare();
+    let sent = a.todos.clone();
+    let reply = server.handle(&a);
+    remove(&mut a, 20);
+    a.receive(&sent, reply);
+    sync(&mut a, &mut server);
+    sync(&mut b, &mut server);
+    assert_eq!(ids(&a.todos), [10, 20, 30]);
+    assert!(a.todos.iter().all(|todo| !todo.done));
+    assert_eq!(a, b);
+}
+
 #[test]
 fn todos_that_do_not_fit_wait_on_the_device_until_there_is_room() {
     let mut server = Server::default();
