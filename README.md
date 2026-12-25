@@ -7,7 +7,9 @@
 
 ## 目前進度
 
-P0：只有專案骨架。各 crate 還沒有遊戲功能，外部套件（macroquad、axum 等）等用到的階段再加。
+P1：`ink-core` 已經能模擬墨煙的滋生、飄動、長按收服和消散，還沒有畫面。其他 crate 仍是骨架，外部套件（macroquad、axum 等）等用到的階段再加。
+
+墨煙的數值（滋生間隔、數量上限、收服距離等）集中在 `crates/ink-core/src/tuning.rs`，註解標明對應原版的哪一段。
 
 ## 各 crate 的用途
 
@@ -37,3 +39,5 @@ scripts/check.sh
 4. `cargo test`：所有測試通過
 
 全部通過才會印出「全部通過」，並把結果貼在 PR 描述裡。每個階段另外的驗收條件寫在 [docs/plan.md](docs/plan.md)。
+
+調整墨煙公式後，如果想知道和原版差多少，可以另外執行 [tools/compare-reference](tools/compare-reference/README.md)。它不屬於 `check.sh`。

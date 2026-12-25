@@ -5,6 +5,9 @@ version = 4
 [[package]]
 name = "ink-core"
 version = "0.1.0"
+dependencies = [
+ "rand",
+]
 
 [[package]]
 name = "ink-desktop"
@@ -21,6 +24,21 @@ dependencies = [
  "ink-core",
  "scroll-types",
 ]
+
+[[package]]
+name = "rand"
+version = "0.10.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
+dependencies = [
+ "rand_core",
+]
+
+[[package]]
+name = "rand_core"
+version = "0.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "scroll-api"
