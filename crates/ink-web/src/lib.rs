@@ -60,6 +60,17 @@ impl InkWorld {
         self.world.set_pressing(pressing);
     }
 
+    /// 每隔幾秒滋生一縷墨煙。
+    #[wasm_bindgen(js_name = spawnInterval)]
+    pub fn spawn_interval(&self) -> f64 {
+        self.world.spawn_interval()
+    }
+
+    #[wasm_bindgen(js_name = setSpawnInterval)]
+    pub fn set_spawn_interval(&mut self, seconds: f64) {
+        self.world.set_spawn_interval(seconds);
+    }
+
     pub fn resize(&mut self, width: f64, height: f64, cx: f64, cy: f64) {
         self.world.set_area(area(width, height, cx, cy));
     }

@@ -126,6 +126,20 @@ export class InkWorld {
         wasm.inkworld_setPressing(this.__wbg_ptr, pressing);
     }
     /**
+     * @param {number} seconds
+     */
+    setSpawnInterval(seconds) {
+        wasm.inkworld_setSpawnInterval(this.__wbg_ptr, seconds);
+    }
+    /**
+     * 每隔幾秒滋生一縷墨煙。
+     * @returns {number}
+     */
+    spawnInterval() {
+        const ret = wasm.inkworld_spawnInterval(this.__wbg_ptr);
+        return ret;
+    }
+    /**
      * 推進 `dt` 秒，並更新給 JavaScript 讀的資料。
      * @param {number} dt
      */

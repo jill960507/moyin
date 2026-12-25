@@ -65,6 +65,8 @@ pub struct World {
     pub(crate) strands: Vec<Strand>,
     pub(crate) time: f64,
     pub(crate) since_spawn: f64,
+    /// 每隔幾秒滋生一縷墨煙。
+    spawn_interval: f64,
     pressing: bool,
     /// 這次長按持續了幾秒。
     press_time: f64,
@@ -100,6 +102,7 @@ impl World {
             strands: Vec::new(),
             time: 0.0,
             since_spawn: 0.0,
+            spawn_interval: SPAWN_INTERVAL,
             pressing: false,
             press_time: 0.0,
             gravity: 0.0,
@@ -163,6 +166,19 @@ impl World {
         self.pressing = pressing;
     }
 
+    /// 每隔幾秒滋生一縷墨煙。
+    pub fn spawn_interval(&self) -> f64 {
+        self.spawn_interval
+    }
+
+    /// 改變滋生間隔，已經等了多久會保留。超出 0.5 到 10 秒會縮進範圍，NaN 則不改變。
+    pub fn set_spawn_interval(&mut self, seconds: f64) {
+        if !seconds.is_nan() {
+            self.spawn_interval =
+                seconds.clamp(*SPAWN_INTERVAL_RANGE.start(), *SPAWN_INTERVAL_RANGE.end());
+        }
+    }
+
     /// 推進 `dt` 秒。負數、NaN 和無限大都當作 0，太大的值會縮到 0.05 秒。
     pub fn step(&mut self, dt: f64) {
         let dt = if dt.is_finite() {
@@ -177,7 +193,7 @@ impl World {
         if !self.pressing {
             self.since_spawn += dt;
         }
-        if self.since_spawn >= SPAWN_INTERVAL {
+        if self.since_spawn >= self.spawn_interval {
             self.since_spawn = 0.0;
             if self.strands.len() < self.limit {
                 self.spawn();
