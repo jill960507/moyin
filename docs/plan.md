@@ -29,7 +29,7 @@
 ## P0 準備
 
 - **交付：** 新 repo、workspace 骨架、原版 HTML 放進 reference/ 當對照組、README 寫下目標和驗收方式。
-- **驗收：** `cargo build` 和 `cargo test` 在你的 Windows 筆電跑過。
+- **驗收：** `cargo build` 和 `cargo test` 在雲端環境通過。
 - **學到：** Cargo workspace、crate 怎麼互相引用。
 
 ## P1 ink-core（墨煙核心）
