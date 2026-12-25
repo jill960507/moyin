@@ -1,3 +1,50 @@
+export class IncenseProfile {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        IncenseProfileFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_incenseprofile_free(ptr, 0);
+    }
+    constructor() {
+        const ret = wasm.incenseprofile_new();
+        this.__wbg_ptr = ret;
+        IncenseProfileFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    ptr() {
+        const ret = wasm.incenseprofile_ptr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    sampleLength() {
+        const ret = wasm.incenseprofile_sampleLength(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * 每點七個數字，按 x、y、濃度、半徑、展開程度、翻捲和分絲偏移排列。
+     * 重用同一片緩衝區。取樣完成後要重新取得指標與長度。
+     * @param {number} x
+     * @param {number} y
+     * @param {number} phase
+     * @param {number} width
+     * @param {number} trail_nodes
+     * @param {number} time
+     */
+    sample(x, y, phase, width, trail_nodes, time) {
+        wasm.incenseprofile_sample(this.__wbg_ptr, x, y, phase, width, trail_nodes, time);
+    }
+}
+if (Symbol.dispose) IncenseProfile.prototype[Symbol.dispose] = IncenseProfile.prototype.free;
+
 /**
  * 給 JavaScript 操作的墨煙世界。
  */
@@ -361,6 +408,9 @@ function __wbg_get_imports() {
     };
 }
 
+const IncenseProfileFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_incenseprofile_free(ptr, 1));
 const InkWorldFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_inkworld_free(ptr, 1));

@@ -388,6 +388,48 @@ async function testIncenseReplay(browser, base) {
       return data.some((value, index) => index % 4 === 3 && value > 20);
     });
     assert.ok(ink, '線香原型的畫布應該有煙');
+    await page.selectOption('#mode', 'natural');
+    assert.ok(await page.getByRole('button', { name: '重播 5 秒' }).isVisible());
+    await page.getByRole('button', { name: '暫停', exact: true }).click();
+    assert.equal(await text(page, 'right-title'), 'Rust 自然飄升');
+
+    const delta = await page.evaluate(async () => {
+      const { default: init, IncenseProfile } = await import('../pkg/ink_web.js');
+      const { default: initFrozen, InkWorld, strandFields } = await import('./ink_web.js');
+      const { strandReader } = await import('../js/smoke.js');
+      const { drawIncense, resetIncense } = await import('./incense-reference.js?comparison');
+      const { rustPaintSamples } = await import('./incense.js');
+      const { Sprites } = await import('./sprites.js');
+      const [current, frozen] = await Promise.all([init(), initFrozen()]);
+      const world = InkWorld.crowded(82, 640, 600, 320, 300, 7);
+      const read = strandReader(frozen.memory, world, strandFields());
+      const profile = new IncenseProfile();
+      const js = new Sprites(), rust = new Sprites();
+      let max = 0;
+      try {
+        for (let frame = 0; frame < 300; frame++) {
+          if ([0, 60, 180, 299].includes(frame)) {
+            js.clear();
+            rust.clear();
+            drawIncense({ ctx: js }, read(), world.time());
+            drawIncense({ ctx: rust }, read(), world.time(), rustPaintSamples.bind(null, current.memory, profile));
+            const expected = js.data, actual = rust.data;
+            if (!expected.length || expected.length !== actual.length) throw new Error('墨點數量不同');
+            for (let i = 0; i < expected.length; i++){
+              max = Math.max(max, Math.abs(expected[i] - actual[i]));
+            }
+          }
+          world.step(1 / 60);
+        }
+        return max;
+      } finally {
+        profile.free();
+        world.free();
+        resetIncense();
+      }
+    });
+    assert.ok(delta <= 0.0001, `Rust 與 JS 的墨點數值差距為 ${delta}`);
+
   } finally { await context.close(); }
 }
 
@@ -430,7 +472,7 @@ async function testIncenseReplay(browser, base) {
   }
   try {
     await testIncenseReplay(browser, base);
-    console.log('通過　線香墨煙對照頁可重播、暫停及在手機寬度顯示');
+    console.log('通過　線香墨煙對照頁可重播、暫停及在手機寬度顯示，Rust 與 JS 墨點相符');
   } catch (err) {
     failed++;
     console.log(`失敗　線香墨煙對照頁\n${err.message}`);

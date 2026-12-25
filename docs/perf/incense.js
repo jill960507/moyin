@@ -1,4 +1,4 @@
-import initCurrent, {InkWorld, strandFields} from '../pkg/ink_web.js';
+import initCurrent, {IncenseProfile, InkWorld, strandFields} from '../pkg/ink_web.js';
 import {drawSmoke, strandReader} from '../js/smoke.js';
 import initReference, {InkWorld as RefWorld, strandFields as refFields} from './ink_web.js';
 import * as incense from './incense-reference.js';
@@ -6,7 +6,7 @@ import {Sprites, drawCanvas, makeWebGL} from './sprites.js';
 
 const WIDTH = 640, HEIGHT = 600, HZ = 60, SEED = 82;
 const FRAME_MS = 1000 / HZ;
-const END = 30 * HZ;
+const PRESS_START = 5 * HZ, END = 30 * HZ;
 const BENCH_HOLD = 12, BENCH_FRAMES = 30;
 const $ = id => document.getElementById(id);
 const left = $('left').getContext('2d'), right = $('right').getContext('2d');
@@ -15,7 +15,7 @@ const sprites = new Sprites();
 const nextFrame = () => new Promise(requestAnimationFrame);
 
 function pressed(frame){
-  return (frame >= 5*HZ && frame < 6*HZ) ||
+  return (frame >= PRESS_START && frame < 6*HZ) ||
     (frame >= 12*HZ && frame < 13*HZ) ||
     (frame >= 16*HZ && frame < 22*HZ);
 }
@@ -29,34 +29,52 @@ function reference(memory, variant, seed){
   const read = strandReader(memory, world, refFields());
   return {
     step(held){ step(world, held); variant.advance(read(), world.time(), held); },
-    collect(){ variant.drawIncense({ctx: sprites}, read(), world.time()); },
+    collect(target = sprites, sample){ variant.drawIncense({ctx: target}, read(), world.time(), sample); },
     free(){ world.free(); variant.resetIncense(); },
   };
 }
 
+// 讀取這一縷的取樣結果，畫完才取樣下一縷，以便重用 WASM 緩衝區。
+export function* rustPaintSamples(memory, profile, strand, time, [x,y]){
+  profile.sample(x, y, strand.phase, strand.width, strand.n, time);
+  const values = new Float64Array(memory.buffer, profile.ptr(), profile.sampleLength());
+  for(let i = 0; i < values.length; i += 7){
+    yield {
+      x: values[i], y: values[i+1], spread: 0, density: values[i+2]*strand.vis,
+      radius: values[i+3], open: values[i+4], fold: values[i+5], gap: values[i+6],
+    };
+  }
+}
+
 async function main(){
   const [current, frozen] = await Promise.all([initCurrent(), initReference()]);
+  const profile = new IncenseProfile();
+  const rustSamples = rustPaintSamples.bind(null, current.memory, profile);
+  const renderersOption = $('mode').querySelector('[value=renderers]');
   let webgl, glError = '';
   try { webgl = makeWebGL(glCanvas); }
   catch (err){ glError = err.message; }
-  if (!webgl) $('mode').options[1].disabled = true;
+  if (!webgl) renderersOption.disabled = true;
   glCanvas.addEventListener('webglcontextlost', () => {
-    $('mode').options[1].disabled = true;
-    $('mode').value = 'current';
+    renderersOption.disabled = true;
     webgl = null;
-    if (!measuring) setViews('current');
+    if ($('mode').value === 'renderers'){
+      $('mode').value = 'current';
+      if (!measuring) replay();
+    }
     $('status').textContent = 'WebGL2 已中斷，可繼續使用 Canvas 2D。';
   });
 
-  let a, b, readCurrent, elapsed, frame, previous, raf, paused = false;
+  let a, b, readCurrent, elapsed, frame, end, previous, raf, paused = false;
   let measuring = false;
   function setViews(mode){
     $('left').closest('figure').hidden = mode === 'bench2d' || mode === 'benchgl';
     const glVisible = mode === 'renderers' || mode === 'benchgl';
     glCanvas.hidden = !glVisible;
     $('right').style.visibility = glVisible ? 'hidden' : 'visible';
-    $('left-title').textContent = mode === 'current' ? '現行版' : 'Canvas 2D';
-    $('right-title').textContent = glVisible ? 'WebGL2' : mode === 'current' ? '線香原型' : 'Canvas 2D';
+    $('left-title').textContent = { current: '現行版', natural: 'JS 原型' }[mode] ?? 'Canvas 2D';
+    $('right-title').textContent = glVisible ? 'WebGL2' :
+      ({ current: '線香原型', natural: 'Rust 自然飄升' }[mode] ?? 'Canvas 2D');
   }
   function freeReplay(){
     cancelAnimationFrame(raf);
@@ -66,9 +84,14 @@ async function main(){
   }
   function replay(){
     freeReplay();
-    setViews($('mode').value);
-    a = InkWorld.crowded(SEED, WIDTH, HEIGHT, WIDTH/2, HEIGHT/2, 7);
-    readCurrent = strandReader(current.memory, a, strandFields());
+    const mode = $('mode').value;
+    setViews(mode);
+    end = mode === 'natural' ? PRESS_START : END;
+    $('replay').textContent = `重播 ${end/HZ} 秒`;
+    if (mode === 'current'){
+      a = InkWorld.crowded(SEED, WIDTH, HEIGHT, WIDTH/2, HEIGHT/2, 7);
+      readCurrent = strandReader(current.memory, a, strandFields());
+    }
     b = reference(frozen.memory, incense, SEED);
     elapsed = frame = 0;
     previous = undefined;
@@ -81,25 +104,31 @@ async function main(){
     // 放慢遇到掉幀的片段，避免一次補算過多而失去互動性。
     if (previous !== undefined) elapsed += Math.min(100, now - previous);
     previous = now;
-    while (frame < END && frame * FRAME_MS < elapsed){
+    while (frame < end && frame * FRAME_MS < elapsed){
       const held = pressed(frame++);
-      step(a, held);
+      if (a) step(a, held);
       b.step(held);
     }
+    const mode = $('mode').value;
     sprites.clear();
     b.collect();
-    if ($('mode').value === 'renderers' && webgl){
+    if (mode === 'renderers' && webgl){
       drawCanvas(left, sprites);
       webgl.draw(sprites);
+    }else if (mode === 'natural'){
+      drawCanvas(left, sprites);
+      sprites.clear();
+      b.collect(sprites, rustSamples);
+      drawCanvas(right, sprites);
     }else{
       left.clearRect(0, 0, WIDTH, HEIGHT);
       drawSmoke({ctx: left, W: WIDTH, H: HEIGHT}, readCurrent(), a.time());
       drawCanvas(right, sprites);
     }
     const action = pressed(Math.max(0, frame-1)) ? '按住' : (frame >= 6*HZ ? '已放開' : '自然飄動');
-    $('status').textContent = `${(frame/HZ).toFixed(1)} / 30 秒 · ${action}${!webgl ? ' · 本環境無法使用 WebGL2' : ''}`;
+    $('status').textContent = `${(frame/HZ).toFixed(1)} / ${end/HZ} 秒 · ${action}${!webgl ? ' · 本環境無法使用 WebGL2' : ''}`;
     $('status').title = glError;
-    if (frame < END) raf = requestAnimationFrame(tick);
+    if (frame < end) raf = requestAnimationFrame(tick);
     else $('pause').disabled = true;
   }
 
@@ -114,7 +143,7 @@ async function main(){
     else { previous = undefined; raf = requestAnimationFrame(tick); }
   };
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && !paused && a && frame < END) $('pause').click();
+    if (document.hidden && !paused && b && frame < end) $('pause').click();
   });
 
   // 多組原型各有自己的 seed 與狀態。42 縷是渲染壓力情境，
