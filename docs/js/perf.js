@@ -1,10 +1,12 @@
-// 效能頁：原版 JS 和 wasm 版在同樣的畫面大小、同樣的縷數下比較。
+// 效能頁：原版和 Rust 版在同樣的畫面大小、同樣的縷數下比較。
+// 原版每縷各做模糊，Rust 版改用共用的小圖暈染，所以縷數的差距主要來自畫法。
 // 原版的程式碼由 scripts/extract-original.js 直接從原版 HTML 取出。
 
 import init, { InkWorld, strandFields } from '../pkg/ink_web.js';
 import { createOriginal } from '../pkg/original.js';
-import { SMOKE_SCALE, drawSmoke, strandReader } from './smoke.js';
+import { drawSmoke, strandReader } from './smoke.js';
 
+const SMOKE_SCALE = 0.5;    // 原版霧氣層的縮小比例
 const TARGET_FPS = 57;      // 60fps 容許 5% 的誤差
 const SETTLE_MS = 300;      // 每次先讓畫面穩定，再開始計時
 const MEASURE_MS = 1200;
@@ -94,7 +96,14 @@ function computeTime(make, screen){
   return ms;
 }
 
-const device = () => `${window.innerWidth}×${window.innerHeight}，像素比 ${window.devicePixelRatio}，${navigator.userAgent}`;
+/** 顯示卡名稱。畫圖快不快主要看它；寫著 SwiftShader 或 Basic Render 代表沒有用到顯示卡。 */
+const gpu = (() => {
+  const gl = document.createElement('canvas').getContext('webgl');
+  if (!gl) return '無法取得';
+  const info = gl.getExtension('WEBGL_debug_renderer_info');
+  return gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+})();
+const device = () => `${window.innerWidth}×${window.innerHeight}，像素比 ${window.devicePixelRatio}，顯示卡：${gpu}，${navigator.userAgent}`;
 $('device').textContent = device();
 
 let summary = '';
