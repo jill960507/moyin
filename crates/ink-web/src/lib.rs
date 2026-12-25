@@ -4,6 +4,7 @@
 //! 直接在 wasm 的記憶體上開 `Float32Array` 來讀，不用再複製一次。
 //! 記憶體變大時舊的 `Float32Array` 會失效，所以 JavaScript 每一格都要重新開。
 
+mod incense;
 mod scroll;
 
 use ink_core::{Area, Edge, Node, Strand, World};

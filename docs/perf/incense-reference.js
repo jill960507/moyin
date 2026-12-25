@@ -1,3 +1,5 @@
+import {paintIncense} from './incense-paint.js';
+
 // 一縷香煙由同一個源頭連續升起。每個高度讀取煙離開源頭時的風，
 // 同一個彎會隨煙向上移動，靠近源頭則維持細直。
 const smooth = x => {
@@ -21,18 +23,6 @@ function origin(phase){
   }
   return origins.get(phase);
 }
-
-// 橫截面的濃度平滑過渡，中心保留一條清楚的煙絲。
-const dab=document.createElement('canvas');
-dab.width=dab.height=64;
-const ink=dab.getContext('2d');
-const gradient=ink.createRadialGradient(32,32,0,32,32,32);
-for(let i=0;i<=32;i++){
-  const r=i/32;
-  gradient.addColorStop(r,'rgba(31,32,35,'+Math.max(0,Math.exp(-5*r*r)-0.007)+')');
-}
-ink.fillStyle=gradient;
-ink.fillRect(0,0,64,64);
 
 function positions(s,t,source=origin(s.phase)){
   const p=s.phase;
@@ -173,50 +163,33 @@ export function advance(strands,time,held){
   }
 }
 
-function drawPlume(ctx,s,t,f){
-  const p=s.phase;
-  const points=f?.points ?? positions(s,t);
-  let lastX,lastY;
+function* paintSamples(strand, t, f){
+  const p=strand.phase;
+  const points=f?.points ?? positions(strand,t);
   for(let i=0;i<points.length;i++){
     const {a,open,birth,wave,bend}=points[i];
     const {x,y,alpha=1,spread=0}=f?.motion[i] ?? points[i];
-    const dx=x-lastX,dy=y-lastY;
-    lastX=x;lastY=y;
-    if(!i)continue;
-    const length=Math.hypot(dx,dy);
-    const steps=Math.ceil(length/1.15);
-    const density=alpha*s.vis*(0.53+0.21*open)*smooth(a/0.16)*(1-smooth((a-0.38)/0.62));
+    const density=alpha*strand.vis*(0.53+0.21*open)*smooth(a/0.16)*(1-smooth((a-0.38)/0.62));
     const fold=sin(birth*1.74+p+wave);
     const radius=2.25+2.1*a+open*(8+4.5*fold);
     const gap=open*(13+6*cos(p))*sin(bend*0.68+wave);
-    const mass=density*Math.min(length,1.75)/steps;
-    for(let j=0;j<steps;j++){
-      const u=j/steps;
-      const px=x-dx*u,py=y-dy*u;
-      const stamp=(offset,r,alpha)=>{
-        r+=spread;
-        ctx.globalAlpha=Math.min(1,mass*alpha/r);
-        ctx.drawImage(dab,px-dy/length*offset-r,py+dx/length*offset-r,2*r,2*r);
-      };
-      stamp(0,radius*2.7,0.30);
-      stamp(0,radius,0.38+0.1*fold);
-      stamp(gap*0.38,1.6+open*(2.1+1.45*fold),0.25*(1-0.45*open));
-      stamp(-gap,2.1+open*3.5,0.45*open);
-      if(open>0.01) stamp(gap*0.82,3.5+open*7,0.32*open);
-    }
+    yield {x,y,spread,density,open,fold,radius,gap};
   }
 }
-export function drawIncense({ctx},strands,time,pull){
+export function drawIncense({ctx},strands,time, naturalSamples){
   const active=new Set([...strands.map(s=>s.phase),...flows.keys()]);
   for(const id of origins.keys()) if(!active.has(id)) origins.delete(id);
   ctx.save();
   for(const strand of visibleStrands(strands)){
     const s=strand;
-    if(!flows.has(s.phase) && s.n>=3 && s.vis>0.01)drawPlume(ctx,s,time);
+    if(!flows.has(s.phase) && s.n>=3 && s.vis>0.01){
+      const samples=naturalSamples ? naturalSamples(s,time,origin(s.phase)) : paintSamples(s,time);
+      paintIncense(ctx,samples);
+    }
   }
   for(const f of flows.values()){
     if(f.consumed)continue;
-    drawPlume(ctx,f.s,time,f);
+    paintIncense(ctx,paintSamples(f.s,time,f));
   }
   ctx.restore();
 }

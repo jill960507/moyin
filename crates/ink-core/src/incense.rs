@@ -1,0 +1,191 @@
+//! 線香煙的自然飄升，依照 `docs/perf/incense-reference.js` 的基準公式。
+//! 以煙的年齡取樣，同一段煙的出發時間固定，隨著上升逐漸受到側風並翻捲。
+
+use crate::Node;
+
+/// 一縷煙在自然飄升時的形狀參數。長度、速度單位為像素與像素／秒。
+pub struct IncensePlume {
+    source: Node,
+    phase: f64,
+    height: f64,
+    speed: f64,
+}
+
+/// 煙絲取樣。濃度是局部值，繪製時還可乘上整縷煙的可見度。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct IncenseSample {
+    pub position: Node,
+    pub velocity: Node,
+    pub age: f64,
+    pub density: f64,
+    pub radius: f64,
+    pub openness: f64,
+    pub fold: f64,
+    pub split_offset: f64,
+}
+
+impl IncensePlume {
+    /// `phase` 和 `width` 來自該縷煙，`trail_nodes` 決定剛出現時煙能長多高。
+    /// 無效的輸入回傳 None，避免將異常的座標或長度送進繪圖緩衝區。
+    pub fn new(source: Node, phase: f64, width: f64, trail_nodes: usize) -> Option<Self> {
+        if ![source.x, source.y, phase, width]
+            .into_iter()
+            .all(f64::is_finite)
+            || !(0.0..=128.0).contains(&width)
+            || trail_nodes < 3
+        {
+            return None;
+        }
+        let phase = phase % (std::f64::consts::TAU * 100.0);
+        Some(Self {
+            source,
+            phase,
+            height: (172.0 + 0.96 * width + 31.0 * (phase * 3.0).sin())
+                * (trail_nodes.min(40) as f64 / 40.0),
+            speed: 47.0 + 8.0 * phase.cos(),
+        })
+    }
+
+    /// 沿著煙絲逐點取樣，保留約 0.85 像素的垂直間隔。
+    pub fn samples(&self, time: f64) -> impl Iterator<Item = IncenseSample> + '_ {
+        let count = if time.abs() <= f64::MAX / 4.0 {
+            (self.height / 0.85).ceil() as usize + 1
+        } else {
+            0
+        };
+        (0..count).map(move |i| {
+            let along = i as f64 / (count - 1) as f64;
+            self.sample(time, along)
+        })
+    }
+
+    fn sample(&self, time: f64, along: f64) -> IncenseSample {
+        let phase = self.phase;
+        let height = self.height * along;
+        let age = height / self.speed;
+        let birth = time - age;
+        let opening = ((along - 0.08) / 0.61).clamp(0.0, 1.0);
+        let openness = smooth(opening);
+        let wave = (birth * 1.19 + phase).sin() + 0.45 * (birth * 2.16 + 0.7 * phase).sin();
+        let bend = birth * 2.54 + phase * 1.7;
+        let breeze = crosswind(self.source.x, birth);
+        let sway = 29.0 * wave + 16.0 * (birth * 0.68 + phase).sin();
+        let (roll_y, roll_x) = bend.sin_cos();
+        let roll = 7.0 + 9.0 * (0.73 * birth + phase).sin();
+        let position = Node {
+            x: self.source.x
+                + 7.0 * (birth * 0.29 + phase).sin()
+                + along * 24.0 * breeze
+                + openness * (sway + roll * roll_x),
+            y: self.source.y + 5.0 * (birth * 0.31 + phase).cos() - height
+                + openness * roll * roll_y,
+        };
+        // 對同一段煙求速度：出發時間不變，沿煙絲的比例隨著高度增加。
+        let along_rate = self.speed / self.height;
+        let open_rate = 6.0 * opening * (1.0 - opening) * along_rate / 0.61;
+        let velocity = Node {
+            x: along_rate * 24.0 * breeze + open_rate * (sway + roll * roll_x),
+            y: -self.speed + open_rate * roll * roll_y,
+        };
+        let fold = (birth * 1.74 + phase + wave).sin();
+        IncenseSample {
+            position,
+            velocity,
+            age,
+            density: (0.53 + 0.21 * openness)
+                * smooth(along / 0.16)
+                * (1.0 - smooth((along - 0.38) / 0.62)),
+            radius: 2.25 + 2.1 * along + openness * (8.0 + 4.5 * fold),
+            openness,
+            fold,
+            split_offset: openness * (13.0 + 6.0 * phase.cos()) * (bend * 0.68 + wave).sin(),
+        }
+    }
+}
+
+/// 同一時刻的側風只取決於位置，因此相鄰煙源感受到的風接近。
+fn crosswind(x: f64, time: f64) -> f64 {
+    (time * 0.55 + x * 0.009).sin()
+}
+
+fn smooth(value: f64) -> f64 {
+    let x = value.clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn plume() -> IncensePlume {
+        IncensePlume::new(Node { x: 90.0, y: 298.0 }, 3.0, 22.0, 42).unwrap()
+    }
+
+    #[test]
+    fn natural_plume_rises_and_opens_as_it_ages() {
+        let plume = plume();
+        let points: Vec<_> = plume.samples(4.0).collect();
+        let root = points[0];
+        let middle = points[points.len() / 2];
+        let tip = *points.last().unwrap();
+        assert_eq!(root.age, 0.0);
+        assert_eq!(root.velocity.y, -plume.speed);
+        assert!(root.velocity.x.abs() < plume.speed * 0.25);
+        assert_eq!(root.radius, 2.25);
+        assert!(root.position.y > middle.position.y && middle.position.y > tip.position.y);
+        assert!(root.age < middle.age && middle.age < tip.age);
+        assert!(middle.radius > root.radius && tip.openness > middle.openness);
+        assert!(middle.density > 0.0 && tip.density == 0.0);
+        assert_eq!(points, plume.samples(4.0).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn velocity_follows_a_parcel_of_smoke() {
+        let plume = plume();
+        let time = 8.0;
+        let along = 0.48;
+        let dt = 0.00001;
+        let point = plume.sample(time, along);
+        let later = plume.sample(time + dt, along + plume.speed / plume.height * dt);
+        for (delta, velocity) in [
+            (later.position.x - point.position.x, point.velocity.x),
+            (later.position.y - point.position.y, point.velocity.y),
+        ] {
+            assert!((delta / dt - velocity).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn nearby_sources_sample_a_similar_crosswind() {
+        for time in [0.0, 1.0, 100.0] {
+            assert!((crosswind(140.0, time) - crosswind(141.0, time)).abs() <= 0.009);
+        }
+    }
+
+    #[test]
+    fn long_running_plume_stays_finite() {
+        let plume = plume();
+        for tick in 0..100_000 {
+            let time = tick as f64 / 60.0;
+            for point in plume.samples(time) {
+                assert!(
+                    [
+                        point.position.x,
+                        point.position.y,
+                        point.velocity.x,
+                        point.velocity.y,
+                        point.age,
+                        point.density,
+                        point.radius,
+                        point.openness,
+                        point.fold,
+                        point.split_offset,
+                    ]
+                    .into_iter()
+                    .all(f64::is_finite)
+                );
+            }
+        }
+        assert_eq!(plume.samples(f64::NAN).count(), 0);
+    }
+}
