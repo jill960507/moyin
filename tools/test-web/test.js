@@ -430,6 +430,62 @@ async function testIncenseReplay(browser, base) {
     });
     assert.ok(delta <= 0.0001, `Rust 與 JS 的墨點數值差距為 ${delta}`);
 
+    await page.selectOption('#mode', 'motion');
+    await page.getByRole('button', { name: '手動操作', exact: true }).click();
+    await page.getByRole('button', { name: '按住引墨', exact: true }).focus();
+    await page.keyboard.down('Space');
+    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('手動操作 · 按住'));
+    await page.keyboard.up('Space');
+    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('手動操作 · 已放開'));
+    await page.getByRole('button', { name: '回到固定重播' }).click();
+    await page.getByRole('button', { name: '暫停', exact: true }).click();
+
+    const absorbed = await page.evaluate(async () => {
+      const { default: init } = await import('../pkg/ink_web.js');
+      const { default: initFrozen, InkWorld, strandFields } = await import('./ink_web.js');
+      const { strandReader } = await import('../js/smoke.js');
+      const prototype = await import('./incense-reference.js?motion-comparison');
+      const { rustMotion } = await import('./incense-motion.js');
+      const { Sprites } = await import('./sprites.js');
+      const [current, frozen] = await Promise.all([init(), initFrozen()]);
+      const world = InkWorld.crowded(82, 640, 600, 320, 300, 7);
+      const read = strandReader(frozen.memory, world, strandFields());
+      const rust = rustMotion(current.memory);
+      const left = new Sprites(), right = new Sprites();
+      const checkpoints = [0, 330, 360, 600, 750, 800, 1000, 1120, 1320, 1650, 1800];
+      rust.setSources(read());
+      try {
+        for(let frame = 0; frame <= 1800; frame++){
+          if (checkpoints.includes(frame)) {
+            left.clear();
+            right.clear();
+            prototype.drawIncense({ ctx: left }, read(), world.time());
+            rust.draw(right, world.time());
+            const js = left.data, wasm = right.data;
+            if (js.length !== wasm.length || js.some((value, i) => !Number.isFinite(wasm[i]) || Math.abs(value - wasm[i]) > 0.001)) {
+              throw new Error(`第 ${frame} 幀在吸入／釋放對照中不相符`);
+            }
+            if ((frame === 600 || frame === 1650) && wasm.length === 0){
+              throw new Error('釋放後的煙或新生煙沒有畫出來');
+            }
+            if (frame === 1320 && wasm.length > 0) throw new Error('持續長按未完全收服');
+          }
+          const held = (frame >= 300 && frame < 360) || (frame >= 720 && frame < 780) ||
+            (frame >= 960 && frame < 1320);
+          world.setPressing(held);
+          world.step(1 / 60);
+          const strands = read();
+          prototype.advance(strands, world.time(), held);
+          rust.step(strands, world.time(), held);
+        }
+        return rust.absorbed();
+      } finally {
+        rust.free();
+        world.free();
+        prototype.resetIncense();
+      }
+    });
+    assert.equal(absorbed, 8, '固定重播中的各縷煙只收服一次');
   } finally { await context.close(); }
 }
 
@@ -472,7 +528,7 @@ async function testIncenseReplay(browser, base) {
   }
   try {
     await testIncenseReplay(browser, base);
-    console.log('通過　線香墨煙對照頁可重播、暫停及在手機寬度顯示，Rust 與 JS 墨點相符');
+    console.log('通過　線香墨煙對照頁可重播、暫停及在手機寬度顯示，Rust 與 JS 墨點相符且可手動吸入與放開');
   } catch (err) {
     failed++;
     console.log(`失敗　線香墨煙對照頁\n${err.message}`);

@@ -46,6 +46,80 @@ export class IncenseProfile {
 if (Symbol.dispose) IncenseProfile.prototype[Symbol.dispose] = IncenseProfile.prototype.free;
 
 /**
+ * 線香煙互動對照所用的狀態與平面的繪圖資料。
+ */
+export class IncenseReplay {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        IncenseReplayFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_incensereplay_free(ptr, 0);
+    }
+    /**
+     * @returns {number}
+     */
+    absorbed() {
+        const ret = wasm.incensereplay_absorbed(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * 依煙縷分組。每點七個 Profile 欄位，再加一個擴散量 spread。
+     * @param {number} time
+     */
+    collect(time) {
+        wasm.incensereplay_collect(this.__wbg_ptr, time);
+    }
+    /**
+     * @returns {number}
+     */
+    lengthsPtr() {
+        const ret = wasm.incensereplay_lengthsPtr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    constructor() {
+        const ret = wasm.incensereplay_new();
+        this.__wbg_ptr = ret;
+        IncenseReplayFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * @returns {number}
+     */
+    plumeCount() {
+        const ret = wasm.incensereplay_plumeCount(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    pointPtr() {
+        const ret = wasm.incensereplay_pointPtr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * 一筆煙源資料依序為 phase、寬度、原始尾跡節點數、可見度。
+     * @param {Float64Array | number[]} rows
+     */
+    set_sources(rows) {
+        const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.incensereplay_set_sources(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {number} time
+     * @param {boolean} held
+     */
+    step(time, held) {
+        wasm.incensereplay_step(this.__wbg_ptr, time, held);
+    }
+}
+if (Symbol.dispose) IncenseReplay.prototype[Symbol.dispose] = IncenseReplay.prototype.free;
+
+/**
  * 給 JavaScript 操作的墨煙世界。
  */
 export class InkWorld {
@@ -411,9 +485,20 @@ function __wbg_get_imports() {
 const IncenseProfileFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_incenseprofile_free(ptr, 1));
+const IncenseReplayFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_incensereplay_free(ptr, 1));
 const InkWorldFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_inkworld_free(ptr, 1));
+
+let cachedFloat64ArrayMemory0 = null;
+function getFloat64ArrayMemory0() {
+    if (cachedFloat64ArrayMemory0 === null || cachedFloat64ArrayMemory0.byteLength === 0) {
+        cachedFloat64ArrayMemory0 = new Float64Array(wasm.memory.buffer);
+    }
+    return cachedFloat64ArrayMemory0;
+}
 
 function getStringFromWasm0(ptr, len) {
     ptr = ptr >>> 0;
@@ -442,6 +527,13 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function passArrayF64ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 8, 8) >>> 0;
+    getFloat64ArrayMemory0().set(arg, ptr / 8);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passStringToWasm0(arg, malloc, realloc) {
@@ -521,6 +613,7 @@ function __wbg_finalize_init(instance, module) {
     wasmInstance = instance;
     wasm = instance.exports;
     wasmModule = module;
+    cachedFloat64ArrayMemory0 = null;
     cachedUint8ArrayMemory0 = null;
     wasm.__wbindgen_start();
     return wasm;

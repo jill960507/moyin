@@ -11,6 +11,7 @@
   h1 { margin: 8px 0 }
   .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 12px 0 }
   button, select { font: inherit; color: inherit; background: #fffaf1; border: 1px solid #a18f75; border-radius: 4px; min-height: 44px; padding: 4px 12px }
+  #hold { touch-action: none; user-select: none }
   button:not(:disabled), select { cursor: pointer }
   button:focus-visible, select:focus-visible { outline: 2px solid #8c391e }
   .views { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,420px),1fr)); gap: 12px }
@@ -32,10 +33,13 @@
     <label>對照 <select id="mode">
       <option value="current">現行版與線香原型</option>
       <option value="natural">JS 原型與 Rust 自然飄升</option>
+      <option value="motion">JS 原型與 Rust 吸入／釋放</option>
       <option value="renderers">Canvas 2D 與 WebGL2</option>
     </select></label>
     <button id="replay" disabled>重播 30 秒</button>
     <button id="pause" disabled>暫停</button>
+    <button id="manual" hidden>手動操作</button>
+    <button id="hold" hidden>按住引墨</button>
   </div>
   <div class="views">
     <figure><figcaption id="left-title">現行版</figcaption><canvas id="left" width="640" height="600"></canvas></figure>
