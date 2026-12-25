@@ -97,7 +97,7 @@ const heartPixels = page => page.evaluate(() => {
   return dark / (data.length / 4);
 });
 
-/** 只測網頁版：jill 用 iPhone 試玩時發現的問題。 */
+/** 只測網頁版：手機版面的問題，以及原版沒有的功能。 */
 const WEB_ONLY_TESTS = {
   async 矮的手機畫面看得到墨心和至少三件待辦(page) {
     await page.waitForTimeout(2300);   // 等卷軸展開
@@ -115,6 +115,25 @@ const WEB_ONLY_TESTS = {
     await page.setViewportSize({ width: 375, height: 593 });
     await page.waitForTimeout(800);
     assert.ok(await heartPixels(page) > 0.2, '看不到墨心');
+  },
+  async 滑桿可以調整墨煙生成速度而且會記住(page) {
+    assert.equal(await text(page, 'paceText'), '每 2.5 秒一縷');
+    // 用真的觸控點最右端，確認滑桿沒有被畫布或卷軸蓋住。
+    const box = await page.locator('#pace').boundingBox();
+    await page.touchscreen.tap(box.x + box.width - 3, box.y + box.height / 2);
+    assert.equal(await text(page, 'paceText'), '每 0.5 秒一縷');
+    // 原本的速度 5 秒只會多 2 縷。
+    const before = Number(await text(page, 'nThought'));
+    await page.waitForFunction(n => Number(document.getElementById('nThought').textContent) >= n,
+      before + 5, { timeout: 5000 });
+    await page.reload();
+    assert.equal(await page.inputValue('#pace'), '8');
+    await page.waitForFunction(() => document.getElementById('paceText').textContent === '每 0.5 秒一縷');
+    await page.focus('#pace');
+    await page.keyboard.press('Home');
+    assert.equal(await text(page, 'paceText'), '每 10 秒一縷');
+    // 文字長短改變時，滑桿不能在手指底下移動。
+    assert.equal((await page.locator('#pace').boundingBox()).x, box.x);
   },
 };
 

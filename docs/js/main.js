@@ -5,6 +5,7 @@ import { buildPaper } from './paper.js';
 import { SMOKE_SCALE, drawSmoke, strandReader } from './smoke.js';
 import { HOLD_CLEAR, buildEnso, drawHeart } from './heart.js';
 import { createScroll } from './scroll.js';
+import { setupPace } from './pace.js';
 
 const canvas = document.getElementById('ink');
 const smoke = document.createElement('canvas');
@@ -75,6 +76,7 @@ async function start(){
         || Object.keys(now).some(key => now[key] !== area[key]);
   };
 
+  setupPace(world);
   const scroll = createScroll({
     MAX_TASKS: maxTodos(),
     canAdd: canAddTodo,

@@ -1,4 +1,4 @@
-/* 樣式取自原版 reference/zen-ink-scroll.html，最後一段「矮的手機畫面」是網頁版另外加的。 */
+/* 樣式取自原版 reference/zen-ink-scroll.html，最後的「矮的手機畫面」和「墨煙疏密」是網頁版另外加的。 */
 :root{
   --paper:#f5f2eb;
   --ink:#1c1a18;
@@ -138,3 +138,21 @@ form.add.shake{animation:shake .42s}
 }
 /* iPhone 點進小於 16px 的輸入框時會自動放大整頁。 */
 @media (hover:none){form.add input{font-size:16px}}
+
+/* ===== 墨煙疏密（原版沒有）：細線加一滴墨，平常淡淡的，碰到才變清楚 ===== */
+.pace{display:inline-flex;align-items:center;gap:8px;color:#8b8073;font-size:13px;line-height:1;opacity:.75;pointer-events:auto;cursor:pointer;transition:opacity .3s}
+.pace:hover,.pace:focus-within{opacity:1}
+/* 固定寬度，字數變化時滑桿才不會跟著移動。 */
+.pace output{min-width:7.5em;text-align:left}
+.pace input{-webkit-appearance:none;appearance:none;width:112px;height:32px;margin:0;background:none;outline:none;cursor:pointer;touch-action:none}
+.pace input::-webkit-slider-runnable-track{height:1px;background:#8b8073}
+.pace input::-moz-range-track{height:1px;background:#8b8073}
+.pace input::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;margin-top:-6.5px;border:none;border-radius:50%;background:radial-gradient(circle at 38% 35%,#5a5048,#1c1a18 70%)}
+.pace input::-moz-range-thumb{width:14px;height:14px;border:none;border-radius:50%;background:radial-gradient(circle at 38% 35%,#5a5048,#1c1a18 70%)}
+.pace input:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px var(--gold-soft)}
+.pace input:focus-visible::-moz-range-thumb{box-shadow:0 0 0 4px var(--gold-soft)}
+@media (max-width:820px){
+  .pace{font-size:12.5px}
+  .pace input{height:40px}
+  .pace output{text-align:right}
+}
