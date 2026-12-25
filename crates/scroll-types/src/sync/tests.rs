@@ -38,7 +38,7 @@ fn todo(id: i64) -> Todo {
 fn device(ids: impl IntoIterator<Item = i64>) -> LocalScroll {
     LocalScroll {
         todos: ids.into_iter().map(todo).collect(),
-        base: Vec::new(),
+        ..LocalScroll::default()
     }
 }
 
@@ -250,6 +250,40 @@ fn a_lost_reply_neither_duplicates_nor_loses_anything() {
     sync(&mut a, &mut server);
     assert_eq!(ids(server.scroll.todos()), [10, 20, 30, 50, 60]);
     assert!(server.scroll.todos()[0].done);
+}
+
+/// 完成後送出，後端收下了但回覆沒送到，這時又改回未完成：以最後的決定為準。
+#[test]
+fn undoing_a_change_after_a_lost_reply_is_kept() {
+    let (mut a, _, mut server) = synced_pair();
+    set_done(&mut a, 10, true);
+    a.prepare();
+    server.handle(&a);
+    set_done(&mut a, 10, false);
+    sync(&mut a, &mut server);
+    assert!(!a.todos[0].done);
+    assert!(!server.scroll.todos()[0].done);
+    assert!(a.unsure.is_empty());
+}
+
+/// 等回覆時，另一個分頁同步了一件新的待辦又把它刪掉，這一頁收到的回覆裡卻還有它。
+#[test]
+fn a_deletion_made_in_another_tab_while_waiting_is_kept() {
+    let (mut a, _, mut server) = synced_pair();
+    a.prepare();
+    let sent = a.todos.clone();
+
+    let mut other_tab = a.clone();
+    other_tab.todos.push(todo(40));
+    sync(&mut other_tab, &mut server);
+    let reply = server.handle(&a);
+    remove(&mut other_tab, 40);
+
+    a = other_tab; // 兩個分頁共用同一份存檔
+    a.receive(&sent, reply);
+    assert_eq!(ids(&a.todos), [10, 20, 30]);
+    sync(&mut a, &mut server);
+    assert_eq!(ids(server.scroll.todos()), [10, 20, 30]);
 }
 
 #[test]

@@ -1,7 +1,7 @@
 //! 把 `scroll-types` 的待辦規則交給 JavaScript 用。
 //!
 //! 一次最多幾十筆，所以直接用 JSON 字串交換，不另外定義 JavaScript 看得到的型別。
-//! 名稱是 `state` 的參數都是 [`LocalScroll`] 的 JSON：`{todos, base}`。
+//! 名稱是 `state` 的參數都是 [`LocalScroll`] 的 JSON：`{todos, base, unsure}`。
 
 use scroll_types::{LocalScroll, MAX_TEXT_CHARS, SyncReply, Todo, TodoText};
 use wasm_bindgen::prelude::*;

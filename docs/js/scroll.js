@@ -3,8 +3,8 @@
 
 import { canAddTodo, firstScroll, maxTodos, newTodoId, tidyTodoText } from '../pkg/ink_web.js';
 
-// 存 {todos, base}，base 是上次和後端一致時的樣子（見 docs/sync.md）。
-// 兩個要一起存：分開存時，兩個分頁互相蓋掉會讓新增的待辦看起來像被刪除。
+// 存 {todos, base, unsure}，base 是上次和後端一致時的樣子（見 docs/sync.md）。
+// 要一起存：分開存時，兩個分頁互相蓋掉會讓新增的待辦看起來像被刪除。
 const STORE_KEY = 'moyin-scroll-v2';
 const OLD_STORE_KEY = 'zen-ink-scroll-tasks-v1';   // 原版的格式，只讀不寫
 const RELEASE_GAP = 130;   // 一次收服好幾件時，每件隔幾毫秒
@@ -36,17 +36,18 @@ export function createScroll({canRelease, onRelease}){
   function load(){
     try {
       const saved = JSON.parse(localStorage.getItem(STORE_KEY));
-      if (Array.isArray(saved?.todos)) return {todos: clean(saved.todos), base: clean(saved.base)};
+      if (Array.isArray(saved?.todos))
+        return {todos: clean(saved.todos), base: clean(saved.base), unsure: (saved.unsure ?? []).filter(Number.isSafeInteger)};
     } catch(_){}
     try {
       const old = JSON.parse(localStorage.getItem(OLD_STORE_KEY));
-      if (Array.isArray(old)) return {todos: clean(old), base: []};
+      if (Array.isArray(old)) return {todos: clean(old), base: [], unsure: []};
     } catch(_){}
     return JSON.parse(firstScroll());
   }
 
-  let {todos: tasks, base} = load();
-  const getState = () => ({todos: tasks, base});
+  let {todos: tasks, base, unsure} = load();
+  const getState = () => ({todos: tasks, base, unsure});
   function store(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(getState())); } catch(_){} }
   let onChange = () => {};
   /** 使用者改了待辦：存檔，並通知同步。 */
@@ -170,7 +171,7 @@ export function createScroll({canRelease, onRelease}){
 
   /** 換成另一份待辦，只動有差別的項目，沒變的不會閃動。 */
   function show(state){
-    ({todos: tasks, base} = state);
+    ({todos: tasks, base, unsure} = state);
     const kept = new Set(tasks.map(t => String(t.id)));
     for (const li of listEl.querySelectorAll('li:not(.out)'))
       if (!kept.has(li.dataset.id)){ li.classList.add('out'); setTimeout(() => li.remove(), 900); }

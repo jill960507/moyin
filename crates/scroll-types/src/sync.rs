@@ -47,6 +47,10 @@ pub struct LocalScroll {
     pub todos: Vec<Todo>,
     /// 上次和後端一致時的樣子。
     pub base: Vec<Todo>,
+    /// 改過完成狀態、也送出過，但還沒收到回覆的編號。後端可能已經改了，也可能沒有，
+    /// 所以不能再和 `base` 比，要以裝置現在的狀態為準。
+    #[serde(default)]
+    pub unsure: Vec<i64>,
 }
 
 /// 後端合併後的結果。
@@ -65,6 +69,7 @@ impl LocalScroll {
         Self {
             todos: default_todos(),
             base: default_todos(),
+            unsure: Vec::new(),
         }
     }
 
@@ -74,8 +79,12 @@ impl LocalScroll {
     /// 後端也會知道要刪。後端其實沒收到也沒關係：[`merge`] 只有在看到刪除紀錄時才會丟掉待辦。
     pub fn prepare(&mut self) {
         for todo in &self.todos {
-            if find(&self.base, todo.id).is_none() {
-                self.base.push(todo.clone());
+            match find(&self.base, todo.id) {
+                None => self.base.push(todo.clone()),
+                Some(base) if base.done != todo.done && !self.unsure.contains(&todo.id) => {
+                    self.unsure.push(todo.id);
+                }
+                Some(_) => {}
             }
         }
     }
@@ -85,9 +94,11 @@ impl LocalScroll {
         let base: Vec<Todo> = reply.scroll.into();
         let mut todos = base.clone();
         todos.extend(reply.waiting);
-        // 送出之後才刪除的。
+        // 送出之後才刪除的。也要看 `base`，因為等回覆時，同一個瀏覽器的另一個分頁可能已經
+        // 同步過，`sent` 裡沒有的待辦也可能是在這裡看過又刪掉的。
         todos.retain(|todo| {
             let deleted = find(sent, todo.id)
+                .or_else(|| find(&self.base, todo.id))
                 .filter(|before| find(&self.todos, todo.id).is_none() && !reopened(before, todo));
             deleted.is_none()
         });
@@ -102,7 +113,11 @@ impl LocalScroll {
             }
         }
         todos.sort_by_key(|todo| todo.id);
-        *self = Self { todos, base };
+        *self = Self {
+            todos,
+            base,
+            unsure: Vec::new(),
+        };
     }
 }
 
@@ -144,7 +159,9 @@ pub fn merge(server: Scroll, was_removed: impl Fn(i64) -> bool, device: &LocalSc
         };
         match find(&device.base, mine.id) {
             // 只有裝置改過才蓋掉後端的。
-            Some(base) if base.done != mine.done => todo.done = mine.done,
+            Some(base) if base.done != mine.done || device.unsure.contains(&mine.id) => {
+                todo.done = mine.done;
+            }
             Some(_) => {}
             // 不知道原本是什麼狀態，只要有一邊完成就算完成。
             None => todo.done |= mine.done,

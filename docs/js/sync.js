@@ -30,6 +30,9 @@ export function startSync(scroll){
   let connected = false;     // 這次打開網頁後有沒有連上過
   let failures = 0, waiting = 0, timer = 0, busy = false, changed = false;
 
+  // 同一個瀏覽器的分頁輪流同步，免得兩個回覆交錯。有些瀏覽器在 http 網頁沒有這個功能，就直接同步。
+  const inTurn = work => navigator.locks ? navigator.locks.request('moyin-sync', work) : work();
+
   async function exchange(){
     const state = prepareSync(JSON.stringify(scroll.getState()));
     scroll.setState(JSON.parse(state));      // 先存檔再送
@@ -49,7 +52,7 @@ export function startSync(scroll){
     busy = true; changed = false;
     clearTimeout(timer);
     try {
-      const count = await exchange();
+      const count = await inTurn(exchange);
       if (count > waiting) scroll.toast(`共用的卷軸已滿，有 ${count} 件先留在這裡，有空位再同步`);
       waiting = count; connected = true; failures = 0;
     } catch(_){
