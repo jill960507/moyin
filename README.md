@@ -12,9 +12,9 @@ P2：網頁版可以玩了。墨煙怎麼動由 Rust 編成的 wasm 計算，墨
 
 P4：待辦卷軸的後端 `scroll-api` 可以單獨執行了。
 
-P5：網頁版會和本機的後端同步待辦，後端沒開時照常存在瀏覽器裡。桌面版的同步還沒做。規則和試用方法在 [docs/sync.md](docs/sync.md)。
+P5：後端開著時，網頁版和桌面版會同步待辦；後端沒開時，各自存在瀏覽器和本機檔案裡，照常能用。規則和試用方法在 [docs/sync.md](docs/sync.md)。
 
-P3：桌面版 `ink-desktop` 可以執行了，和網頁版用同一個墨煙核心，畫面是簡單版。待辦存在自己電腦上的檔案，還沒有和網頁版或後端同步（那是 P5）。
+P3：桌面版 `ink-desktop` 可以執行了，和網頁版用同一個墨煙核心，畫面是簡單版。待辦存在自己電腦上的檔案。
 
 墨煙的數值（滋生間隔、數量上限、收服距離等）集中在 `crates/ink-core/src/tuning.rs`，註解標明對應原版的哪一段。
 
@@ -69,7 +69,7 @@ cargo run --release -p ink-desktop
 - 待辦存成 JSON 檔：Windows 在 `%APPDATA%\moyin\todos.json`，其他系統在 `~/.local/share/moyin/todos.json`。可以用環境變數 `MOYIN_TODOS` 改掉。
 - 中文字用電腦裡已經裝好的字型，可以用環境變數 `MOYIN_FONT` 指定字型檔。
 
-「存待辦」是 `crates/ink-desktop/src/store.rs` 裡的 trait `TodoStore`，目前只有存成檔案的 `JsonStore`，P5 會再加上連後端的版本。
+「存待辦」是 `crates/ink-desktop/src/store.rs` 裡的 trait `TodoStore`，`JsonStore` 存成檔案，`sync.rs` 的 `SyncedStore` 再加上和後端同步，位址用環境變數 `MOYIN_ADDR` 設定，預設 `127.0.0.1:3000`。
 
 ## 卷軸後端
 

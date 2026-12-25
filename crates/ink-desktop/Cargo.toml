@@ -14,6 +14,12 @@ scroll-types.workspace = true
 # 開視窗、讀滑鼠鍵盤、畫圖。0.4.16 起可以用 Windows 的中文輸入法。
 macroquad = "0.4.16"
 serde_json = "1.0.157"
+# 連本機後端用的 HTTP 套件。只連 http，所以關掉預設的加密和壓縮功能，不用多編譯那些套件。
+ureq = { version = "3.6.0", default-features = false }
 
 [dev-dependencies]
+# 測試時啟動真的後端。
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+scroll-api = { path = "../scroll-api" }
 tempfile = "3"
+tokio = { version = "1.55.0", features = ["net", "rt-multi-thread"] }

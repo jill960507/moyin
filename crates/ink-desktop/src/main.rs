@@ -2,6 +2,7 @@
 //!
 //! 墨煙怎麼動由 `ink-core` 決定，待辦的規則由 `scroll-types` 決定，這裡只負責把它們接起來：
 //! - [`store`]：待辦存在哪裡
+//! - [`sync`]：在背景和卷軸後端同步
 //! - [`desk`]：卷軸的操作，不碰畫面，所以可以直接測試
 //! - [`layout`]：各個東西擺在哪裡
 //! - [`ribbon`]：把一縷墨煙變成可以畫的形狀
@@ -15,6 +16,7 @@ mod paint;
 mod rest;
 mod ribbon;
 mod store;
+mod sync;
 
 use std::process::ExitCode;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -28,6 +30,7 @@ use layout::{Hit, Layout};
 use paint::Painter;
 use rest::Rest;
 use store::JsonStore;
+use sync::SyncedStore;
 
 /// 長按幾秒後，把已完成的待辦一起收服（和網頁版的 `HOLD_CLEAR` 相同）。
 const HOLD_CLEAR: f64 = 1.2;
@@ -55,10 +58,11 @@ fn main() -> ExitCode {
     let prepared = store::default_path()
         .and_then(JsonStore::open)
         .map_err(|error| error.to_string())
-        .and_then(|store| Ok((font::read_candidates()?, store)));
+        .and_then(|store| Ok((font::read_candidates()?, store, sync::backend()?)));
     match prepared {
-        Ok((fonts, store)) => {
+        Ok((fonts, store, backend)) => {
             println!("待辦存在 {}", store.path().display());
+            let store = SyncedStore::start(store, backend);
             macroquad::Window::from_config(window_conf(), run(fonts, store));
             ExitCode::SUCCESS
         }
@@ -69,7 +73,7 @@ fn main() -> ExitCode {
     }
 }
 
-async fn run(fonts: Vec<Vec<u8>>, store: JsonStore) {
+async fn run(fonts: Vec<Vec<u8>>, store: SyncedStore) {
     let Some(font) = font::load_first(&fonts) else {
         eprintln!("無法啟動：找到的字型都不能用，請用 {} 指定", font::FONT_VAR);
         return;
@@ -174,14 +178,14 @@ impl Hold {
     }
 }
 
-fn submit(desk: &mut Desk<JsonStore>, layout: &mut Layout) {
+fn submit(desk: &mut Desk<SyncedStore>, layout: &mut Layout) {
     if desk.submit() {
         layout.scroll_to_end();
     }
 }
 
 /// 把這一格的鍵盤輸入放進輸入框，回傳有沒有輸入。中文輸入法選好的字也是從這裡進來。
-fn type_into(desk: &mut Desk<JsonStore>, backspace_wait: &mut f32, dt: f32) -> bool {
+fn type_into(desk: &mut Desk<SyncedStore>, backspace_wait: &mut f32, dt: f32) -> bool {
     let mut typed = false;
     let command = is_key_down(KeyCode::LeftControl)
         || is_key_down(KeyCode::RightControl)

@@ -18,6 +18,8 @@ const VERMILION: Color = Color::from_hex(0xa8321f);
 const SCROLL_PAPER: Color = Color::from_hex(0xefe6d1);
 const ROD: Color = Color::from_hex(0x3b2b1c);
 const GOLD: Color = Color::from_hex(0xc9a35c);
+/// 和後端同步時，筆數旁邊的小綠點。
+const SYNCED: Color = Color::from_hex(0x55755a);
 const SEAL_TEXT: Color = Color::from_hex(0xf6e9dc);
 
 /// 墨煙的暈染，依序是淡霧和淡墨：[寬度倍數, 每個圓點的濃度]。
@@ -253,6 +255,10 @@ impl Painter {
             VERMILION
         };
         self.text_centered(&meta, vec2(center.x, header.y + 72.0), 14.0, color);
+        if desk.synced() {
+            let x = center.x + self.text_width(&meta, 14.0) / 2.0 + 10.0;
+            draw_circle(x, header.y + 72.0, 3.5, SYNCED);
+        }
         rule(header.x + 16.0, header.bottom(), header.w - 32.0);
     }
 
