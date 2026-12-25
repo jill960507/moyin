@@ -286,14 +286,39 @@ fn a_deletion_made_in_another_tab_while_waiting_is_kept() {
     assert_eq!(ids(server.scroll.todos()), [10, 20, 30]);
 }
 
+/// 和上一個測試一樣，但另一個分頁做的是改變完成狀態。
+#[test]
+fn completion_changed_in_another_tab_while_waiting_is_kept() {
+    let (mut a, _, mut server) = synced_pair();
+    a.prepare();
+    let sent = a.todos.clone();
+
+    let mut other_tab = a.clone();
+    other_tab.todos.push(todo(40));
+    set_done(&mut other_tab, 10, true);
+    sync(&mut other_tab, &mut server);
+    let reply = server.handle(&a);
+    set_done(&mut other_tab, 10, false);
+    set_done(&mut other_tab, 40, true);
+
+    a = other_tab;
+    a.receive(&sent, reply);
+    sync(&mut a, &mut server);
+    assert_eq!(server.scroll.todos(), a.todos);
+    let done: Vec<bool> = a.todos.iter().map(|todo| todo.done).collect();
+    assert_eq!(done, [false, false, false, true]);
+}
+
 #[test]
 fn new_ids_are_unique_ordered_and_safe_in_javascript() {
     let year_2039 = 2_177_452_800_000;
     let first = new_id(year_2039, u32::MAX, 0);
     assert!(first < 1 << 53);
     assert!(new_id(year_2039 + 1, 0, 0) > first);
-    // 時鐘倒退也不會重複。
-    assert_eq!(new_id(0, 0, first), first + 1);
+    // 時鐘倒退時也比較大，而且刪掉最新的再新增，不會用到同一個編號。
+    let deleted = new_id(0, 5, first);
+    assert!(deleted > first);
+    assert_ne!(new_id(0, 6, first), deleted);
 }
 
 #[test]

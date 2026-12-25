@@ -93,13 +93,16 @@ $url = "http://127.0.0.1:3000/todos"
 $body = [Text.Encoding]::UTF8.GetBytes('{"text":"抄寫心經"}')
 Invoke-RestMethod $url -Method Post -ContentType "application/json" -Body $body
 
-# 列出全部
+# 列出全部。編號很長，因為要讓不同裝置產生的編號不會重複
 Invoke-RestMethod $url
 
-# 把編號 1 標成完成，再刪掉它
-Invoke-RestMethod "$url/1" -Method Patch -ContentType "application/json" -Body '{"done":true}'
-Invoke-RestMethod "$url/1" -Method Delete
+# 把第一筆標成完成，再刪掉它
+$id = (Invoke-RestMethod $url)[0].id
+Invoke-RestMethod "$url/$id" -Method Patch -ContentType "application/json" -Body '{"done":true}'
+Invoke-RestMethod "$url/$id" -Method Delete
 ```
+
+想讓網頁版和這個後端同步，看[待辦同步規則](sync.md)的「在自己的電腦上試」。
 
 ## 遇到問題
 

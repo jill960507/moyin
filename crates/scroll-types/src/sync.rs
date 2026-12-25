@@ -12,13 +12,22 @@ use crate::{MAX_TODOS, Scroll, Todo, TodoText};
 /// 整數範圍（2^53）內。
 const IDS_PER_MS: i64 = 4096;
 
+/// 時間派不上用場時，從接下來的幾個編號裡隨機挑一個。
+const CATCH_UP_IDS: i64 = 1 << 20;
+
 /// 產生一個新編號：前段是時間，後段是亂數，所以各裝置離線時也能自己產生，不會撞號。
 ///
 /// `now_ms` 是 1970 年起的毫秒數，`newest` 是目前最大的編號（沒有就填 0）。結果一定比 `newest`
 /// 大，所以照編號排就是新增的順序。
 pub fn new_id(now_ms: i64, random: u32, newest: i64) -> i64 {
-    let id = now_ms * IDS_PER_MS + i64::from(random) % IDS_PER_MS;
-    id.max(newest + 1)
+    let random = i64::from(random);
+    let id = now_ms * IDS_PER_MS + random % IDS_PER_MS;
+    if id > newest {
+        return id;
+    }
+    // 時鐘倒退，或是別台裝置的時鐘比較快。不能只加 1，否則會用到剛刪除的編號，
+    // 新的待辦就會被當成已經刪除。
+    newest + 1 + random % CATCH_UP_IDS
 }
 
 /// 第一次打開時的參考，第二件已完成，長按就能看到它化煙。
@@ -103,13 +112,15 @@ impl LocalScroll {
             deleted.is_none()
         });
         for mine in &self.todos {
-            match (find(sent, mine.id), find_mut(&mut todos, mine.id)) {
-                // 送出之後才新增的。
-                (None, None) => todos.push(mine.clone()),
-                // 送出之後才改變完成狀態的。
-                (Some(before), Some(todo)) if before.done != mine.done => todo.done = mine.done,
-                // 其餘以後端為準；送出過卻不在結果裡，代表已經在別的裝置刪除。
-                _ => {}
+            let before = [find(sent, mine.id), find(&self.base, mine.id)];
+            if let Some(todo) = find_mut(&mut todos, mine.id) {
+                // 送出之後才改變完成狀態的就保留，其餘以後端為準。
+                if before.iter().flatten().any(|todo| todo.done != mine.done) {
+                    todo.done = mine.done;
+                }
+            } else if before[0].is_none() {
+                // 送出之後才新增的。送出過卻不在結果裡的，已經在別的裝置刪除了。
+                todos.push(mine.clone());
             }
         }
         todos.sort_by_key(|todo| todo.id);
