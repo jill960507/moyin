@@ -1,38 +1,18 @@
-// 太極墨心與圓相（ensō），畫法和原版相同。
+// 太極墨心與圓相（ensō）。動作和原版相同，筆墨由 brush.js 先畫成圖，每一格只貼圖。
+
+import { paintEnso, paintTaiji } from './brush.js';
 
 export const HOLD_CLEAR = 1.2;    // 長按多久後一併收服已完成任務
 const BREATH = 8;                 // 呼吸週期（吸 4 秒、呼 4 秒）
-const KAI_FONT = '"LXGW WenKai TC","BiauKai","DFKai-SB","STKaiti","KaiTi",serif';
-const rand = (a, b) => a + Math.random()*(b - a);
+const KAI_FONT = '"Yuji Syuku","LXGW WenKai TC","BiauKai","DFKai-SB","STKaiti","KaiTi",serif';
 
-/** 圓相的筆觸，墨心大小改變時重畫一次。 */
-export function buildEnso(R){
-  const rad = R*1.45, seg = 150, span = Math.PI*1.84, thick = R*0.15;
-  const path = new Path2D(), outer = [], inner = [];
-  for (let i=0;i<=seg;i++){
-    const u = i/seg, a = u*span;
-    const w = thick*Math.pow(Math.sin(Math.PI*Math.min(0.999,u*0.98+0.01)),0.45)
-              *(0.8 + 0.2*Math.sin(a*3+1.3) + 0.1*Math.sin(a*9.7))*(1.3 - u*0.75);
-    const rr = rad*(1 + 0.018*Math.sin(a*2.1+0.4));
-    outer.push([Math.cos(a)*(rr+w/2), Math.sin(a)*(rr+w/2)]);
-    inner.push([Math.cos(a)*(rr-w/2), Math.sin(a)*(rr-w/2)]);
-  }
-  path.moveTo(outer[0][0],outer[0][1]);
-  for (const p of outer) path.lineTo(p[0],p[1]);
-  for (let i=inner.length-1;i>=0;i--) path.lineTo(inner[i][0],inner[i][1]);
-  path.closePath();
-  // 飛白：筆尾的乾筆絲痕
-  const streaks = new Path2D();
-  for (let k=0;k<5;k++){
-    const off = (k-2)*thick*0.16 + rand(-1,1);
-    const u0 = rand(0.45,0.65);
-    for (let u=u0;u<=0.995;u+=0.01){
-      const a = u*span, rr = rad*(1 + 0.018*Math.sin(a*2.1+0.4)) + off;
-      if (u === u0) streaks.moveTo(Math.cos(a)*rr, Math.sin(a)*rr);
-      else streaks.lineTo(Math.cos(a)*rr, Math.sin(a)*rr);
-    }
-  }
-  return {path, streaks};
+/** 太極和圓相的圖，墨心大小改變時重畫一次。 */
+export const buildHeart = (R, DPR) => ({taiji: paintTaiji(R*DPR), enso: paintEnso(R*DPR)});
+
+/** 以原點為中心貼圖，r 是墨心半徑。 */
+function stamp(ctx, {canvas, extent}, r){
+  const e = r*extent;
+  ctx.drawImage(canvas, -e, -e, e*2, e*2);
 }
 
 let rot = 0;
@@ -42,7 +22,7 @@ let rot = 0;
  * G 是引力強度，boost 是額外引力，holdTime 是按住的秒數，
  * ringA 是進度環的濃淡，calmT 是「心如止水」還要顯示幾秒。
  */
-export function drawHeart(ctx, {cx, cy, R, enso, DPR, t, dt, G, boost, holdTime, ringA, calmT}){
+export function drawHeart(ctx, {cx, cy, R, art, t, dt, G, boost, holdTime, ringA, calmT}){
   const p = (t % BREATH)/BREATH;
   const br = -Math.cos(p*Math.PI*2);              // -1 吸氣起點 … +1 吸飽
   const scale = 1 + 0.055*br - G*0.06 + Math.sin(t*16)*0.008*G;
@@ -76,53 +56,15 @@ export function drawHeart(ctx, {cx, cy, R, enso, DPR, t, dt, G, boost, holdTime,
   }
 
   // 圓相筆觸
-  {
-    ctx.save(); ctx.translate(cx,cy); ctx.scale(scale,scale);
-    ctx.rotate(-t*0.05 - rot*0.12 + 0.7);
-    ctx.shadowColor = 'rgba(24,22,21,0.5)'; ctx.shadowBlur = 3*DPR;
-    ctx.fillStyle = `rgba(24,22,21,${0.68 + G*0.22})`;
-    ctx.fill(enso.path);
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = 'rgba(245,242,235,0.6)'; ctx.lineWidth = 0.9;
-    ctx.stroke(enso.streaks);
-    ctx.restore();
-  }
-
-  // 球體投影
   ctx.save(); ctx.translate(cx,cy);
-  ctx.shadowColor = 'rgba(20,16,12,0.38)'; ctx.shadowBlur = 26*DPR; ctx.shadowOffsetY = r*0.08*DPR;
-  ctx.fillStyle = '#ece5d6'; ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fill();
-  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+  ctx.save();
+  ctx.rotate(-t*0.05 - rot*0.12 + 0.7);
+  ctx.globalAlpha = 0.8 + G*0.2;
+  stamp(ctx, art.enso, r);
+  ctx.restore();
 
   // 太極（旋轉）
-  ctx.save(); ctx.rotate(rot);
-  ctx.fillStyle = '#f6f1e6'; ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fill();
-  const dg = ctx.createRadialGradient(0,0,r*0.05,0,0,r);
-  dg.addColorStop(0,'#2e2b2b'); dg.addColorStop(1,'#0e0d0d');
-  ctx.fillStyle = dg;
-  ctx.beginPath();
-  ctx.arc(0,0,r,Math.PI/2,Math.PI*1.5,false);
-  ctx.arc(0,-r/2,r/2,-Math.PI/2,Math.PI/2,false);
-  ctx.arc(0, r/2,r/2,-Math.PI/2,Math.PI/2,true);
-  ctx.closePath(); ctx.fill();
-  ctx.fillStyle = '#f6f1e6'; ctx.beginPath(); ctx.arc(0,-r/2,r*0.13,0,Math.PI*2); ctx.fill();
-  ctx.fillStyle = '#141212'; ctx.beginPath(); ctx.arc(0, r/2,r*0.13,0,Math.PI*2); ctx.fill();
-  ctx.restore();
-
-  // 立體光影（不隨旋轉）
-  ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.save(); ctx.clip();
-  const hl = ctx.createRadialGradient(-r*0.38,-r*0.42,0,-r*0.38,-r*0.42,r*1.05);
-  hl.addColorStop(0,'rgba(255,255,255,0.42)');
-  hl.addColorStop(0.45,'rgba(255,255,255,0.08)');
-  hl.addColorStop(1,'rgba(255,255,255,0)');
-  ctx.fillStyle = hl; ctx.fillRect(-r,-r,r*2,r*2);
-  const rim = ctx.createRadialGradient(0,0,r*0.55,0,0,r);
-  rim.addColorStop(0,'rgba(0,0,0,0)');
-  rim.addColorStop(1,`rgba(10,8,6,${0.32 + G*0.15})`);
-  ctx.fillStyle = rim; ctx.fillRect(-r,-r,r*2,r*2);
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(20,18,16,0.6)'; ctx.lineWidth = 1.2;
-  ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.stroke();
+  ctx.save(); ctx.rotate(rot); stamp(ctx, art.taiji, r); ctx.restore();
 
   // 長按進度（朱砂環）
   if (ringA > 0.01){

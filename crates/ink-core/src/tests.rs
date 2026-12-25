@@ -92,6 +92,59 @@ fn a_strand_spawns_every_two_and_a_half_seconds_unless_pressing() {
     assert_eq!(world.strands().len(), 0);
 }
 
+/// 不長按，數 `seconds` 秒內多了幾縷。
+fn spawned_in(world: &mut World, seconds: f64) -> usize {
+    let before = world.strands().len();
+    run(world, seconds, |_| {});
+    world.strands().len() - before
+}
+
+#[test]
+fn the_spawn_interval_can_be_changed() {
+    for (interval, expected) in [(0.5, 20), (1.0, 10), (5.0, 2), (10.0, 1)] {
+        let mut world = World::new(13, desktop());
+        world.set_spawn_interval(interval);
+        // 滋生只會發生在某一格上，所以每一縷最多會晚一格。
+        let seconds = (interval + DT) * expected as f64;
+        assert_eq!(
+            spawned_in(&mut world, seconds),
+            expected,
+            "間隔 {interval} 秒"
+        );
+    }
+}
+
+#[test]
+fn a_shorter_interval_counts_the_time_already_waited() {
+    let mut world = World::new(14, desktop());
+    world.set_spawn_interval(10.0);
+    assert_eq!(spawned_in(&mut world, 8.0), 0);
+    // 已經等了 8 秒，改短後馬上來一縷，但不會把之前的份一次補齊。
+    world.set_spawn_interval(1.0);
+    assert_eq!(spawned_in(&mut world, 0.5), 1);
+}
+
+#[test]
+fn fast_spawning_still_stops_at_the_limit() {
+    let mut world = World::new(15, desktop());
+    world.set_spawn_interval(0.5);
+    let mut most = 0;
+    run(&mut world, 40.0, |w| most = most.max(w.strands().len()));
+    assert_eq!(most, MAX_STRANDS);
+}
+
+#[test]
+fn odd_spawn_intervals_are_kept_reasonable() {
+    let mut world = World::new(16, desktop());
+    let default = world.spawn_interval();
+    world.set_spawn_interval(f64::NAN);
+    assert_eq!(world.spawn_interval(), default);
+    for (odd, same_as) in [(0.0, 0.5), (-3.0, 0.5), (1e9, 10.0), (f64::INFINITY, 10.0)] {
+        world.set_spawn_interval(odd);
+        assert_eq!(world.spawn_interval(), same_as);
+    }
+}
+
 /// 長按到全部收服為止：每 0.25 秒平均距離都要下降，而且 5 秒內每一縷都被收服。
 fn assert_pulled_in_and_absorbed(world: &mut World) {
     let total = world.strands().len();

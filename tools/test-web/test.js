@@ -97,7 +97,7 @@ const heartPixels = page => page.evaluate(() => {
   return dark / (data.length / 4);
 });
 
-/** 只測網頁版：jill 用 iPhone 試玩時發現的問題。 */
+/** 只測網頁版：手機版面的問題，以及原版沒有的功能。 */
 const WEB_ONLY_TESTS = {
   async 矮的手機畫面看得到墨心和至少三件待辦(page) {
     await page.waitForTimeout(2300);   // 等卷軸展開
@@ -116,6 +116,66 @@ const WEB_ONLY_TESTS = {
     await page.waitForTimeout(800);
     assert.ok(await heartPixels(page) > 0.2, '看不到墨心');
   },
+  async 滑桿可以調整墨煙生成速度而且會記住(page) {
+    assert.equal(await text(page, 'paceText'), '每 2.5 秒一縷');
+    // 用真的觸控點最右端，確認滑桿沒有被畫布或卷軸蓋住。
+    const box = await page.locator('#pace').boundingBox();
+    await page.touchscreen.tap(box.x + box.width - 3, box.y + box.height / 2);
+    assert.equal(await text(page, 'paceText'), '每 0.5 秒一縷');
+    // 原本的速度 5 秒只會多 2 縷。
+    const before = Number(await text(page, 'nThought'));
+    await page.waitForFunction(n => Number(document.getElementById('nThought').textContent) >= n,
+      before + 5, { timeout: 5000 });
+    await page.reload();
+    assert.equal(await page.inputValue('#pace'), '8');
+    await page.waitForFunction(() => document.getElementById('paceText').textContent === '每 0.5 秒一縷');
+    await page.focus('#pace');
+    await page.keyboard.press('Home');
+    assert.equal(await text(page, 'paceText'), '每 10 秒一縷');
+    // 文字長短改變時，滑桿不能在手指底下移動。
+    // 瀏覽器排版的小數會有不到 0.1 像素的差異，看不出來。
+    const moved = Math.abs((await page.locator('#pace').boundingBox()).x - box.x);
+    assert.ok(moved < 0.5, `滑桿移動了 ${moved} 像素`);
+  },
+};
+
+/** 墨心圖和題字是 brush.js 算出來的，確認有描上去，而且文字還讀得到。 */
+WEB_ONLY_TESTS.題字描成筆墨後文字還在 = async page => {
+  await page.waitForSelector('.title h1.inked canvas');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(1500);
+  for (const [selector, words] of [['.title h1', '靜心墨引'], ['.inner h2', '修行卷']]) {
+    assert.equal(await page.textContent(selector), words);
+    assert.equal(await page.locator(`${selector} canvas`).count(), 1);
+    const ink = await page.evaluate(selector => {
+      const canvas = document.querySelector(`${selector} canvas`);
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      let dark = 0;
+      for (let i = 3; i < data.length; i += 4) if (data[i] > 60) dark++;      // 淡墨很淺，有墨就算
+      return dark / (data.length / 4);
+    }, selector);
+    assert.ok(ink > 0.02, `${selector} 只有 ${ink} 的墨`);
+  }
+};
+
+/** 寬螢幕的項目是直書，第十筆要捲到左邊才看得到。 */
+WEB_ONLY_TESTS.直書時新項目看得到也捲得回去 = async page => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.waitForTimeout(2300);
+  for (const name of ['七', '八', '九', '這一件的字數比較多會折成兩行才寫得完整件事情']) {
+    await page.fill('#taskInput', name);
+    await page.click('#addForm button');
+  }
+  const inside = nth => page.waitForFunction(nth => {
+    const list = document.getElementById('list').getBoundingClientRect();
+    const item = [...document.querySelectorAll('li.task')].at(nth).getBoundingClientRect();
+    return item.left >= list.left - 1 && item.right <= list.right + 1 && item.bottom <= list.bottom + 1;
+  }, nth);
+  await inside(-1);
+  if (shots) await page.screenshot({ path: path.join(shots, '直書十筆.png') });
+  await page.locator('#list').hover();
+  await page.mouse.wheel(0, -2000);
+  await inside(0);
 };
 
 /** 模擬 resize 事件發生時，卷軸的位置還是舊的。 */
@@ -166,6 +226,47 @@ async function takeShots(browser, base) {
   }
 }
 
+/** 同一批墨煙分別用原版和網頁版的畫法各畫一次，回傳差多少。 */
+const compareLook = page => page.evaluate(async () => {
+  const { createOriginal } = await import('./pkg/original.js');
+  const { drawSmoke } = await import('./js/smoke.js');
+  const W = 900, H = 600, DT = 1 / 60, STEPS = 400, PAPER = 245;
+  const context = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h }).getContext('2d');
+  const sctx = context(W / 2, H / 2);
+  const area = { x: 0, y: 0, w: W, h: H, cx: W / 2, cy: H / 2, R: 63 };
+  const before = { ctx: context(W, H), smoke: sctx.canvas, sctx, W, H, DPR: 1, area };
+  const after = { ctx: context(W, H), W, H };
+  const game = createOriginal(before);
+  for (let i = 0; i < 12; i++) game.spawnRandom();
+  for (let i = 0; i < STEPS; i++) game.step(DT);
+  const strands = game.wisps.map(w => ({
+    nodes: Float32Array.from(w.nodes.flatMap(({ x, y }) => [x, y])), n: w.nodes.length,
+    phase: w.seed, width: w.base, dissolve: w.dissolve, vis: w.born * (1 - w.dissolve) ** 1.4,
+    r: w.ink[0], g: w.ink[1], b: w.ink[2],
+  }));
+  for (const { ctx } of [before, after]) { ctx.fillStyle = `rgb(${PAPER},${PAPER},${PAPER})`; ctx.fillRect(0, 0, W, H); }
+  game.draw();
+  drawSmoke(after, strands, STEPS * DT);
+  const [a, b] = [before, after].map(({ ctx }) => ctx.getImageData(0, 0, W, H).data);
+  let difference = 0, inkBefore = 0, inkAfter = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    difference += Math.abs(a[i] - b[i]); inkBefore += PAPER - a[i]; inkAfter += PAPER - b[i];
+  }
+  return { difference: difference / inkBefore, ink: inkAfter / inkBefore };
+});
+
+async function testLook(browser, base) {
+  const context = await browser.newContext(DESKTOP);
+  const page = await context.newPage();
+  await page.goto(`${base}docs/perf.html`);
+  const { difference, ink } = await compareLook(page);
+  await context.close();
+  const percent = x => `${(x * 100).toFixed(1)}%`;
+  const detail = `每一點的濃淡差 ${percent(difference)}，總墨量是原版的 ${percent(ink)}`;
+  assert.ok(difference < 0.12 && Math.abs(ink - 1) < 0.08, detail);
+  return detail;
+}
+
 async function testPerf(browser, base) {
   const context = await browser.newContext(DESKTOP);
   const page = await context.newPage();
@@ -204,6 +305,12 @@ async function testPerf(browser, base) {
   };
   const perfOnly = args.includes('--perf');
   if (!perfOnly) {
+    try {
+      console.log(`通過　暈染和原版接近（${await testLook(browser, base)}）`);
+    } catch (err) {
+      failed++;
+      console.log(`失敗　暈染和原版接近\n${err.message}`);
+    }
     await Promise.all(Object.entries(WEB_ONLY_TESTS).map(([name, test]) =>
       run('網頁版', name, test, SHORT_PHONE, delayLayoutOnResize)));
     for (const [name, test] of Object.entries(TESTS)) {

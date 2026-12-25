@@ -2,18 +2,20 @@
 
 import init, { InkWorld, canAddTodo, maxTodos, strandFields } from '../pkg/ink_web.js';
 import { buildPaper } from './paper.js';
-import { SMOKE_SCALE, drawSmoke, strandReader } from './smoke.js';
-import { HOLD_CLEAR, buildEnso, drawHeart } from './heart.js';
+import { drawSmoke, strandReader } from './smoke.js';
+import { ageScroll } from './aging.js';
+import { inkText } from './brush.js';
+import { HOLD_CLEAR, buildHeart, drawHeart } from './heart.js';
 import { createScroll } from './scroll.js';
+import { setupPace } from './pace.js';
 
 const canvas = document.getElementById('ink');
-const smoke = document.createElement('canvas');
 const paper = document.createElement('canvas');
 const scrollEl = document.getElementById('scroll');
 const nThought = document.getElementById('nThought');
 const nAbsorbed = document.getElementById('nAbsorbed');
 const hintEl = document.getElementById('hint');
-const screen = { ctx: canvas.getContext('2d'), smoke, sctx: smoke.getContext('2d'), W: 0, H: 0, DPR: 1 };
+const screen = { ctx: canvas.getContext('2d'), W: 0, H: 0, DPR: 1 };
 const isWide = () => screen.W > 820;
 
 /* ---------- 尺寸與版面 ---------- */
@@ -35,10 +37,19 @@ function resizeScreen(){
   const DPR = Math.min(window.devicePixelRatio || 1, 2);
   Object.assign(screen, {W, H, DPR});
   canvas.width = Math.round(W*DPR); canvas.height = Math.round(H*DPR);
-  smoke.width = Math.max(1, Math.round(W*SMOKE_SCALE));
-  smoke.height = Math.max(1, Math.round(H*SMOKE_SCALE));
   return computeArea();
 }
+
+/* ---------- 題字 ---------- */
+
+/** 毛筆字型載入後才描題字；載不到時會用備用字型描。 */
+const headings = document.querySelectorAll('.title h1, .inner h2');
+const inkHeadings = () => headings.forEach(el => inkText(el, Math.max(2, window.devicePixelRatio || 1)));
+Promise.allSettled([...headings].map(el => document.fonts.load('40px "Yuji Boku"', el.textContent))).then(inkHeadings);
+// 呼吸提示畫在畫布上，瀏覽器不會自動載入它的字型。
+document.fonts.load('20px "Yuji Syuku"', '吸氣呼長按引墨歸心一念不生如止水').catch(() => {});
+
+ageScroll(scrollEl);
 
 /* ---------- 啟動 ---------- */
 
@@ -49,22 +60,24 @@ async function start(){
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
   const world = new InkWorld(seed, area.w, area.h, area.cx, area.cy);
   const readStrands = strandReader(memory, world, strandFields());
-  let R = world.heartRadius(), enso = buildEnso(R);
+  let R = world.heartRadius(), art = buildHeart(R, screen.DPR);
 
   let paperReady = false, paperTimer = 0;
-  const schedulePaper = delay => {
+  const schedulePaper = (delay, afterPaper) => {
     clearTimeout(paperTimer);
     paperTimer = setTimeout(() => {
       buildPaper(paper, screen.W, screen.H, isWide() ? area.w + 40 : screen.W);
       paperReady = true;
+      afterPaper?.();
     }, delay);
   };
   schedulePaper(0);
   const relayout = () => {
     area = resizeScreen();
     world.resize(area.w, area.h, area.cx, area.cy);
-    R = world.heartRadius(); enso = buildEnso(R);
-    schedulePaper(140);
+    R = world.heartRadius();
+    // 重畫筆墨比較花時間，等視窗大小停下來再做，之前先縮放舊圖。
+    schedulePaper(140, () => { art = buildHeart(R, screen.DPR); inkHeadings(); ageScroll(scrollEl); });
   };
   window.addEventListener('resize', relayout);
   // iPhone 上 resize 事件發生時，卷軸可能還在舊位置，算出的墨心會被卷軸蓋住。
@@ -75,6 +88,7 @@ async function start(){
         || Object.keys(now).some(key => now[key] !== area[key]);
   };
 
+  setupPace(world);
   const scroll = createScroll({
     MAX_TASKS: maxTodos(),
     canAdd: canAddTodo,
@@ -129,7 +143,7 @@ async function start(){
     if (paperReady) ctx.drawImage(paper,0,0,W,H);
     else { ctx.fillStyle = '#f5f2eb'; ctx.fillRect(0,0,W,H); }
     drawSmoke(screen, readStrands(), t);
-    drawHeart(ctx, {cx: area.cx, cy: area.cy, R, enso, DPR, t, dt,
+    drawHeart(ctx, {cx: area.cx, cy: area.cy, R, art, t, dt,
                     G: world.gravity(), boost: world.boost(), holdTime, ringA, calmT});
 
     statusAcc += dt;

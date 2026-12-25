@@ -7,7 +7,7 @@
 
 ## 目前進度
 
-P2：網頁版可以玩了。墨煙怎麼動由 Rust 編成的 wasm 計算，畫面沿用原版。
+P2：網頁版可以玩了。墨煙怎麼動由 Rust 編成的 wasm 計算，墨煙的樣子照原版，但暈染改成共用小圖放大，不再逐縷做模糊。題字和中心太極改成毛筆字體和筆墨風格（`docs/js/brush.js`），卷軸改成破舊的古卷（`docs/js/aging.js`）。
 
 P4：待辦卷軸的後端 `scroll-api` 可以單獨執行了，還沒有和網頁版連線（那是 P5）。
 
@@ -34,7 +34,7 @@ P4：待辦卷軸的後端 `scroll-api` 可以單獨執行了，還沒有和網�
 | 位置 | 內容 |
 | --- | --- |
 | `docs/index.html`、`docs/style.css`、`docs/js/` | 手寫的畫面和操作 |
-| `docs/perf.html` | 效能頁，比較原版 JS 和 wasm 版 |
+| `docs/perf.html` | 效能頁，比較原版和 Rust 版各撐得住幾縷墨煙 |
 | `docs/pkg/` | 由 `scripts/build-web.sh` 產生，不要手動修改 |
 
 改了 `ink-core`、`scroll-types` 或 `ink-web` 之後要重新建置：
@@ -43,6 +43,8 @@ P4：待辦卷軸的後端 `scroll-api` 可以單獨執行了，還沒有和網�
 cargo install wasm-pack --locked   # 只需要裝一次
 scripts/build-web.sh
 ```
+
+畫面上的「疏—密」滑桿調整墨煙多久生成一縷，從 10 秒到 0.5 秒，預設是原版的 2.5 秒，選擇會存在瀏覽器裡。
 
 想在自己的電腦上看，要經過一個本機伺服器，直接點開檔案不行，因為瀏覽器不讓本機檔案載入 wasm：
 

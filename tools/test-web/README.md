@@ -1,6 +1,6 @@
 # 瀏覽器測試
 
-用 Chromium 打開網頁版，確認原版的功能都還在。同一組測試也會對原版 `reference/zen-ink-scroll.html` 跑一次：兩邊都通過，才代表行為一樣。
+用 Chromium 打開網頁版，確認原版的功能都還在。同一組測試也會對原版 `reference/zen-ink-scroll.html` 跑一次：兩邊都通過，才代表行為一樣。另外會把同一批墨煙用兩版的畫法各畫一次，確認暈染的濃淡沒有走樣。
 
 需要 Node.js 和 Playwright。在 repo 根目錄執行：
 
