@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/ink-core",
+    "crates/scroll-types",
+    "crates/ink-web",
+    "crates/ink-desktop",
+    "crates/scroll-api",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# 內部 crate 的路徑只寫在這裡，各 crate 用 `ink-core.workspace = true` 引用。
+[workspace.dependencies]
+ink-core = { path = "crates/ink-core" }
+scroll-types = { path = "crates/scroll-types" }
+
+# 全專案共用的 lint 規則。各 crate 要寫 `[lints] workspace = true` 才會套用。
+# 這裡的 warn 在 scripts/check.sh 裡會被當成錯誤。
+[workspace.lints.rust]
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"

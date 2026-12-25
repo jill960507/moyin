@@ -1,0 +1,13 @@
+[package]
+name = "ink-web"
+description = "把 ink-core 編成 wasm 給網頁使用"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ink-core.workspace = true
+scroll-types.workspace = true

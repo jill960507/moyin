@@ -1,0 +1,12 @@
+[package]
+name = "scroll-api"
+description = "待辦卷軸的後端"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+scroll-types.workspace = true
