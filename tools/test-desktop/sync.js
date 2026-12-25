@@ -10,6 +10,14 @@ const { Backend, freePort } = require('../test-web/backend.js');
 const { ROOT, serve } = require('../test-web/serve.js');
 
 const DEFAULTS = ['整理書案，物歸其位', '飲水一盞，潤身靜心'];
+// 桌面端同步測試用固定的 ASCII 鍵位輸入，避免 xdotool 在 X11 暫時
+// 改寫 Unicode 鍵位時遺漏事件。中文鍵盤輸入由 run.sh 獨立驗證。
+const DESKTOP_TEXT = {
+  connected: 'Desktop online',
+  offline: 'Desktop offline',
+  firstWindow: 'First window',
+  secondWindow: 'Second window',
+};
 const WAIT_MS = 25000;   // 桌面版每 10 秒同步一次，多留一點時間
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -97,39 +105,39 @@ class Desktop {
     await sleep(1000);
     desktop.toggle(2);
     await everywhere('桌面版完成網頁寫的那一筆', [first, water, ['網頁寫的', true]]);
-    desktop.add('桌面寫的');
-    await everywhere('桌面版新增，網頁拿到', [first, water, ['網頁寫的', true], ['桌面寫的', false]]);
+    desktop.add(DESKTOP_TEXT.connected);
+    await everywhere('桌面版新增，網頁拿到', [first, water, ['網頁寫的', true], [DESKTOP_TEXT.connected, false]]);
     await shoot('1-synced');
     await item(DEFAULTS[1]).hover();
     await item(DEFAULTS[1]).locator('.del').click();
-    await everywhere('網頁刪除，桌面版跟著刪', [first, ['網頁寫的', true], ['桌面寫的', false]]);
+    await everywhere('網頁刪除，桌面版跟著刪', [first, ['網頁寫的', true], [DESKTOP_TEXT.connected, false]]);
 
     await backend.stop();
     await add('網頁離線寫的');
-    desktop.add('桌面離線寫的');
+    desktop.add(DESKTOP_TEXT.offline);
     await sleep(1000);
     desktop.remove(0);
-    assert.deepEqual(inFile(desktop.todos()), [['網頁寫的', true], ['桌面寫的', false], ['桌面離線寫的', false]]);
+    assert.deepEqual(inFile(desktop.todos()), [['網頁寫的', true], [DESKTOP_TEXT.connected, false], [DESKTOP_TEXT.offline, false]]);
     assert.equal((await onPage()).length, 4);
     await page.waitForSelector('#synced', { state: 'hidden' });
     await shoot('2-offline');
     console.log('通過　後端關掉，兩邊都還能用');
     await backend.start();
-    const merged = [['網頁寫的', true], ['桌面寫的', false], ['網頁離線寫的', false], ['桌面離線寫的', false]];
+    const merged = [['網頁寫的', true], [DESKTOP_TEXT.connected, false], ['網頁離線寫的', false], [DESKTOP_TEXT.offline, false]];
     await everywhere('後端重開，兩邊自己接上並合併', merged);
     await sleep(1000);
     await shoot('3-reconnected');
 
     await second.open();
-    desktop.add('左窗寫的');
-    second.add('右窗寫的');
+    desktop.add(DESKTOP_TEXT.firstWindow);
+    second.add(DESKTOP_TEXT.secondWindow);
     await add('同時在網頁寫的');
     second.toggle(1);
     await until(async () => {
       await comeBack();
       const texts = desktop.todos().map(todo => todo.text);
       assert.deepEqual(texts.slice(0, 4), merged.map(([text]) => text));
-      assert.deepEqual(texts.slice(4).sort(), ['右窗寫的', '同時在網頁寫的', '左窗寫的'].sort());
+      assert.deepEqual(texts.slice(4).sort(), [DESKTOP_TEXT.secondWindow, '同時在網頁寫的', DESKTOP_TEXT.firstWindow].sort());
       assert.ok(desktop.todos()[1].done);
       assert.deepEqual(await backend.todos(), desktop.todos());
       assert.deepEqual(await onPage(), inFile(desktop.todos()));
