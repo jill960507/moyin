@@ -1,0 +1,5 @@
+# rustup 會照這裡自動裝好網頁版需要的編譯目標。
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]

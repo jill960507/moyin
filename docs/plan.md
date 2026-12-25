@@ -10,7 +10,7 @@
 - 全程零成本：網頁版放 GitHub Pages，後端先只在本機跑。
 - 筆電是 8GB 記憶體，所以避開 Bevy 這類大型引擎，選輕量的 macroquad。
 
-**現階段沒有 CI 額度：** 不設 GitHub Actions，也不加任何 workflow 檔。所有測試、格式檢查（cargo fmt、cargo clippy）都在本機跑完才推。PR 描述裡貼上本機測試結果當作驗證紀錄。GitHub Pages 用「從分支部署」，把建好的檔案放在 docs/ 資料夾，不經過 Actions。
+**現階段沒有 CI 額度：** 不設 GitHub Actions，也不加任何 workflow 檔。所有測試、格式檢查（cargo fmt、cargo clippy）都在本機跑完才推。PR 描述裡貼上本機測試結果當作驗證紀錄。GitHub Pages 用「從分支部署」，把建好的檔案放在 docs/ 資料夾，不用寫 workflow 檔。不過 Pages 每次部署仍會由 GitHub 自動跑一次 Actions，所以等額度重置後再決定要不要啟用。
 
 ## 架構
 
@@ -49,7 +49,7 @@
 - **驗收：**
   - 原版的功能都還在：自動滋生、長按收服、收服已完成的待辦、卷軸上限 10 筆。
   - 做一個效能頁：同樣維持 60fps，原版 JS 和 wasm 版各撐得住幾縷墨煙。
-  - 本機用 wasm-pack 建好放進 docs/，GitHub Pages 從分支部署（不用 Actions），用手機也打開過。
+  - 用 `scripts/build-web.sh` 建好放進 docs/，並用手機打開過（用 Claude 的私人預覽頁測，不經過 Actions）。
 - **學到：** wasm-pack、wasm-bindgen、Rust 和 JS 怎麼共用記憶體。
 
 ## P3 ink-desktop（桌面版）

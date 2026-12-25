@@ -29,8 +29,14 @@ fn movement_matches_the_original_game() {
                 // 對照資料裡沒有新滋生的墨煙。
                 world.since_spawn = f64::NEG_INFINITY;
             }
+            // 欄位依序是：座標、速度、各縷的性質、浮現程度、是否由待辦化成、節點數和間隔。
             "strand" => world.strands.push(Strand {
-                nodes: vec![Node { x: v[0], y: v[1] }],
+                nodes: (0..v[10] as usize)
+                    .map(|i| Node {
+                        x: v[0] + v[11] * i as f64,
+                        y: v[1] + v[12] * i as f64,
+                    })
+                    .collect(),
                 vx: v[2],
                 vy: v[3],
                 phase: v[4],
@@ -38,8 +44,11 @@ fn movement_matches_the_original_game() {
                 node_gap: v[6],
                 since_node: 0.0,
                 drift_speed: v[7],
-                born: 0.0,
+                born: v[8],
                 dissolve: 0.0,
+                width: 20.0,
+                ink: crate::Ink(0, 0, 0),
+                from_todo: v[9] == 1.0,
             }),
             "press" => world.set_pressing(v[0] == 1.0),
             "after" => {

@@ -7,7 +7,7 @@
 
 ## 目前進度
 
-P1：`ink-core` 已經能模擬墨煙的滋生、飄動、長按收服和消散，還沒有畫面。其他 crate 仍是骨架，外部套件（macroquad、axum 等）等用到的階段再加。
+P2：網頁版可以玩了。墨煙怎麼動由 Rust 編成的 wasm 計算，畫面沿用原版。`ink-desktop` 和 `scroll-api` 仍是骨架，外部套件（macroquad、axum 等）等用到的階段再加。
 
 墨煙的數值（滋生間隔、數量上限、收服距離等）集中在 `crates/ink-core/src/tuning.rs`，註解標明對應原版的哪一段。
 
@@ -23,6 +23,31 @@ P1：`ink-core` 已經能模擬墨煙的滋生、飄動、長按收服和消散�
 
 核心只管規則，畫面、瀏覽器和網路都放在外層。
 
+## 網頁版
+
+`docs/` 就是整個網站：
+
+| 位置 | 內容 |
+| --- | --- |
+| `docs/index.html`、`docs/style.css`、`docs/js/` | 手寫的畫面和操作 |
+| `docs/perf.html` | 效能頁，比較原版 JS 和 wasm 版 |
+| `docs/pkg/` | 由 `scripts/build-web.sh` 產生，不要手動修改 |
+
+改了 `ink-core`、`scroll-types` 或 `ink-web` 之後要重新建置：
+
+```bash
+cargo install wasm-pack --locked   # 只需要裝一次
+scripts/build-web.sh
+```
+
+想在自己的電腦上看，要經過一個本機伺服器，直接點開檔案不行，因為瀏覽器不讓本機檔案載入 wasm：
+
+```bash
+python3 -m http.server -d docs
+```
+
+然後打開 <http://localhost:8000>。
+
 ## 驗收方式
 
 這個 repo 沒有 CI，每個 PR 都要先跑：
@@ -36,8 +61,11 @@ scripts/check.sh
 1. 沒有 workflow 檔，也沒有 Bevy
 2. `cargo fmt --check`：格式一致
 3. `cargo clippy`：警告視為錯誤，規則統一寫在根目錄 `Cargo.toml` 的 `[workspace.lints]`
-4. `cargo test`：所有測試通過
+4. `docs/pkg/` 是用目前的原始碼建置的，避免改了 Rust 卻忘記更新網頁
+5. `cargo test`：所有測試通過
 
 全部通過才會印出「全部通過」，並把結果貼在 PR 描述裡。每個階段另外的驗收條件寫在 [docs/plan.md](docs/plan.md)。
 
 調整墨煙公式後，如果想知道和原版差多少，可以另外執行 [tools/compare-reference](tools/compare-reference/README.md)。它不屬於 `check.sh`。
+
+改了網頁版的畫面或操作後，執行 [tools/test-web](tools/test-web/README.md)，用真的瀏覽器對原版和網頁版跑同一組測試。它需要 Playwright，所以也不屬於 `check.sh`。

@@ -15,6 +15,10 @@ pub struct Node {
     pub y: f64,
 }
 
+/// 墨色，依序是紅、綠、藍（0 到 255）。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ink(pub u8, pub u8, pub u8);
+
 /// 這一格的環境，同一格裡每縷墨煙看到的都一樣。
 pub(crate) struct Surroundings {
     pub area: Area,
@@ -44,6 +48,10 @@ pub struct Strand {
     pub(crate) born: f64,
     /// 消散程度，到 1 就消失。
     pub(crate) dissolve: f64,
+    pub(crate) width: f64,
+    pub(crate) ink: Ink,
+    /// 是不是由完成的待辦化成的。
+    pub(crate) from_todo: bool,
 }
 
 impl Strand {
@@ -62,6 +70,37 @@ impl Strand {
             drift_speed: rng.random_range(DRIFT_SPEED),
             born: 0.0,
             dissolve: 0.0,
+            width: rng.random_range(WIDTH),
+            ink: INKS[rng.random_range(0..INKS.len())],
+            from_todo: false,
+        }
+    }
+
+    /// 由完成的待辦化成的墨煙：從 `head` 朝 `angle` 飛出，身後已經拖著一串節點。
+    /// `(dx, dy)` 是相鄰兩個節點的間隔。
+    pub(crate) fn from_todo(
+        head: Node,
+        angle: f64,
+        (dx, dy): (f64, f64),
+        rng: &mut Xoshiro256PlusPlus,
+    ) -> Self {
+        let angle = angle + rng.random_range(-TODO_ANGLE_SPREAD..TODO_ANGLE_SPREAD);
+        let speed = rng.random_range(TODO_SPEED);
+        Self {
+            nodes: (0..TODO_NODES)
+                .map(|i| Node {
+                    x: head.x + dx * i as f64,
+                    y: head.y + dy * i as f64,
+                })
+                .collect(),
+            vx: angle.cos() * speed,
+            vy: angle.sin() * speed,
+            born: TODO_BORN,
+            width: rng.random_range(TODO_WIDTH),
+            ink: TODO_INK,
+            from_todo: true,
+            // 其餘的性質和一般墨煙一樣隨機。
+            ..Self::new(head, rng)
         }
     }
 
@@ -78,6 +117,30 @@ impl Strand {
     /// 看得見的程度，從 0（看不見）到 1（最濃）。
     pub fn visibility(&self) -> f64 {
         self.born * (1.0 - self.dissolve).max(0.0).powf(FADE_POWER)
+    }
+
+    /// 消散程度，從 0 到 1。
+    pub fn dissolve(&self) -> f64 {
+        self.dissolve.min(1.0)
+    }
+
+    /// 每縷墨煙各自的偏移量，畫面用它讓每縷的擺動錯開。
+    pub fn phase(&self) -> f64 {
+        self.phase
+    }
+
+    /// 煙身最寬的地方有多寬，單位是像素。
+    pub fn width(&self) -> f64 {
+        self.width
+    }
+
+    pub fn ink(&self) -> Ink {
+        self.ink
+    }
+
+    /// 是不是由完成的待辦化成的。
+    pub fn is_from_todo(&self) -> bool {
+        self.from_todo
     }
 
     pub(crate) fn is_gone(&self) -> bool {
@@ -101,6 +164,9 @@ impl Strand {
             };
             self.dissolve +=
                 dt * around.gravity * (DISSOLVE_BASE + around.boost * DISSOLVE_BOOST + near_heart);
+        }
+        if self.from_todo {
+            self.dissolve += dt * DISSOLVE_TODO;
         }
     }
 
