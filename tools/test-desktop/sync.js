@@ -120,16 +120,20 @@ class Desktop {
     await sleep(1000);
     await shoot('3-reconnected');
 
+    // 中文鍵盤輸入已在前面的情境檢查。多視窗情境用 ASCII，
+    // 避免 xdotool 暫時改寫 X11 鍵位時干擾同步測試。
     await second.open();
-    desktop.add('左窗寫的');
-    second.add('右窗寫的');
+    const leftText = 'First window';
+    const rightText = 'Second window';
+    desktop.add(leftText);
+    second.add(rightText);
     await add('同時在網頁寫的');
     second.toggle(1);
     await until(async () => {
       await comeBack();
       const texts = desktop.todos().map(todo => todo.text);
       assert.deepEqual(texts.slice(0, 4), merged.map(([text]) => text));
-      assert.deepEqual(texts.slice(4).sort(), ['右窗寫的', '同時在網頁寫的', '左窗寫的'].sort());
+      assert.deepEqual(texts.slice(4).sort(), [rightText, '同時在網頁寫的', leftText].sort());
       assert.ok(desktop.todos()[1].done);
       assert.deepEqual(await backend.todos(), desktop.todos());
       assert.deepEqual(await onPage(), inFile(desktop.todos()));
