@@ -1,14 +1,19 @@
-// 卷軸待辦清單，行為和原版相同（只改了用詞、直書的捲動、上限和預設項目），也沿用同一個 localStorage 鍵。
-// 「最多幾筆」由 Rust 的 scroll-types 決定，從參數傳進來。
+// 卷軸待辦清單，行為和原版相同（只改了用詞、直書的捲動、上限和預設項目）。
+// 上限、內容、編號和預設項目的規則由 Rust 的 scroll-types 決定。
 
-const STORE_KEY = 'zen-ink-scroll-tasks-v1';
+import { canAddTodo, firstScroll, maxTodos, newTodoId, tidyTodoText } from '../pkg/ink_web.js';
+
+// 存 {todos, base, unsure}，base 是上次和後端一致時的樣子（見 docs/sync.md）。
+// 要一起存：分開存時，兩個分頁互相蓋掉會讓新增的待辦看起來像被刪除。
+const STORE_KEY = 'moyin-scroll-v2';
+const OLD_STORE_KEY = 'zen-ink-scroll-tasks-v1';   // 原版的格式，只讀不寫
 const RELEASE_GAP = 130;   // 一次收服好幾件時，每件隔幾毫秒
 
 /**
- * MAX_TASKS 是上限，canAdd(目前筆數) 回答還能不能新增，
  * canRelease() 回答現在能不能再讓一件化成墨煙，onRelease(位置) 在它化煙時呼叫。
  */
-export function createScroll({MAX_TASKS, canAdd, canRelease, onRelease}){
+export function createScroll({canRelease, onRelease}){
+  const MAX_TASKS = maxTodos();
   const listEl  = document.getElementById('list');
   const emptyEl = document.getElementById('empty');
   const countEl = document.getElementById('count');
@@ -17,28 +22,36 @@ export function createScroll({MAX_TASKS, canAdd, canRelease, onRelease}){
   const inputEl = document.getElementById('taskInput');
   const toastEl = document.getElementById('toast');
 
-  // 第一次打開時的參考。第二件預設已完成，長按就能看到它化煙。
-  const DEFAULTS = [
-    '整理書案，物歸其位',
-    '飲水一盞，潤身靜心'
-  ];
-  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+  const newId = list => newTodoId(Date.now(), Math.random()*2**32, Math.max(0, ...list.map(t => t.id)));
 
+  /** 整理讀到的清單，略過壞掉的項目。編號不是整數的（原版的格式）換成新編號。 */
+  function clean(list){
+    const result = [];
+    for (const x of Array.isArray(list) ? list : []){
+      const text = typeof x?.text === 'string' ? tidyTodoText(x.text) : undefined;
+      if (text) result.push({id: Number.isSafeInteger(x.id) ? x.id : newId(result), text, done: !!x.done});
+    }
+    return result;
+  }
   function load(){
     try {
-      const s = localStorage.getItem(STORE_KEY);
-      if (s){
-        const a = JSON.parse(s);
-        if (Array.isArray(a))
-          return a.filter(x => x && typeof x.text === 'string').slice(0,MAX_TASKS)
-                  .map(x => ({id:String(x.id||uid()), text:x.text.slice(0,40), done:!!x.done}));
-      }
+      const saved = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (Array.isArray(saved?.todos))
+        return {todos: clean(saved.todos), base: clean(saved.base), unsure: (saved.unsure ?? []).filter(Number.isSafeInteger)};
     } catch(_){}
-    return DEFAULTS.map((t,i) => ({id:uid(), text:t, done:i===1}));
+    try {
+      const old = JSON.parse(localStorage.getItem(OLD_STORE_KEY));
+      if (Array.isArray(old)) return {todos: clean(old), base: [], unsure: []};
+    } catch(_){}
+    return JSON.parse(firstScroll());
   }
-  function save(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(tasks)); } catch(_){} }
 
-  let tasks = load();
+  let {todos: tasks, base, unsure} = load();
+  const getState = () => ({todos: tasks, base, unsure});
+  function store(){ try { localStorage.setItem(STORE_KEY, JSON.stringify(getState())); } catch(_){} }
+  let onChange = () => {};
+  /** 使用者改了待辦：存檔，並通知同步。 */
+  function save(){ store(); onChange(); }
 
   function makeEl(task, animate){
     const li = document.createElement('li');
@@ -59,10 +72,10 @@ export function createScroll({MAX_TASKS, canAdd, canRelease, onRelease}){
     li.append(cb, txt, del);
     return li;
   }
-  function findEl(id){ return listEl.querySelector(`li[data-id="${CSS.escape(id)}"]`); }
+  function findEl(id){ return listEl.querySelector(`li[data-id="${id}"]:not(.out)`); }
 
   function updateMeta(){
-    const full = !canAdd(tasks.length);
+    const full = !canAddTodo(tasks.length);
     countEl.textContent = `${tasks.length} / ${MAX_TASKS}`;
     countEl.classList.toggle('full', full);
     doneEl.textContent = tasks.filter(t => t.done).length;
@@ -82,13 +95,13 @@ export function createScroll({MAX_TASKS, canAdd, canRelease, onRelease}){
   }
 
   function addTask(raw){
-    const text = raw.trim().replace(/\s+/g,' ');
+    const text = tidyTodoText(raw);
     if (!text){ shake(); inputEl.focus(); return; }
-    if (!canAdd(tasks.length)){
+    if (!canAddTodo(tasks.length)){
       toast(`卷軸最多容納 ${MAX_TASKS} 事，請先完成並收服舊念`);
       shake(); return;
     }
-    const task = {id:uid(), text, done:false};
+    const task = {id:newId(tasks), text, done:false};
     tasks.push(task);
     listEl.appendChild(makeEl(task, true));
     // 直書時新項目在最左邊，橫書時在最下面。
@@ -96,13 +109,16 @@ export function createScroll({MAX_TASKS, canAdd, canRelease, onRelease}){
     inputEl.value = '';
     save(); updateMeta();
   }
+  function showDone(li, done){
+    li.classList.toggle('done', done);
+    li.querySelector('.check').setAttribute('aria-pressed', String(done));
+  }
   function toggle(id){
     const t = tasks.find(x => x.id === id); if (!t) return;
     t.done = !t.done;
     const li = findEl(id);
     if (li){
-      li.classList.toggle('done', t.done);
-      li.querySelector('.check').setAttribute('aria-pressed', String(t.done));
+      showDone(li, t.done);
       li.classList.remove('pop'); void li.offsetWidth; if (t.done) li.classList.add('pop');
     }
     save(); updateMeta();
@@ -118,15 +134,15 @@ export function createScroll({MAX_TASKS, canAdd, canRelease, onRelease}){
   let releasing = [];
   function clearDone(){
     if (releasing.length) return;
-    releasing = tasks.filter(t => t.done);
+    releasing = tasks.filter(t => t.done).map(t => t.id);
     if (!releasing.length) return;
     toast(`已將 ${releasing.length} 件圓滿之事化煙收服`);
     releaseNext();
   }
   function releaseNext(){
     if (canRelease()){
-      const task = releasing.shift();
-      if (task.done && tasks.includes(task)) release(task);
+      const id = releasing.shift(), task = tasks.find(t => t.id === id);
+      if (task?.done) release(task);
     }
     if (releasing.length) setTimeout(releaseNext, RELEASE_GAP);
   }
@@ -153,5 +169,25 @@ export function createScroll({MAX_TASKS, canAdd, canRelease, onRelease}){
   tasks.forEach(t => listEl.appendChild(makeEl(t, false)));
   updateMeta();
 
-  return {clearDone};
+  /** 換成另一份待辦，只動有差別的項目，沒變的不會閃動。 */
+  function show(state){
+    ({todos: tasks, base, unsure} = state);
+    const kept = new Set(tasks.map(t => String(t.id)));
+    for (const li of listEl.querySelectorAll('li:not(.out)'))
+      if (!kept.has(li.dataset.id)){ li.classList.add('out'); setTimeout(() => li.remove(), 900); }
+    let next = null;   // 從最後一件往前排，新的插在下一件前面
+    for (const task of [...tasks].reverse()){
+      let li = findEl(task.id);
+      if (li) showDone(li, task.done);
+      else { li = makeEl(task, true); listEl.insertBefore(li, next); }
+      next = li;
+    }
+    updateMeta();
+  }
+
+  // 同一個瀏覽器的另一個分頁改了待辦就跟著換，否則這一頁下次存檔會蓋掉那邊新增的。
+  window.addEventListener('storage', e => { if (e.key === STORE_KEY && e.newValue) show(load()); });
+
+  const setState = state => { show(state); store(); };
+  return {clearDone, getState, setState, toast, onChange: handler => { onChange = handler; }};
 }

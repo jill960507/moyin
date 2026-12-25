@@ -4,6 +4,8 @@
 //! 直接在 wasm 的記憶體上開 `Float32Array` 來讀，不用再複製一次。
 //! 記憶體變大時舊的 `Float32Array` 會失效，所以 JavaScript 每一格都要重新開。
 
+mod scroll;
+
 use ink_core::{Area, Edge, Node, Strand, World};
 use wasm_bindgen::prelude::*;
 
@@ -13,18 +15,6 @@ const STRAND_FIELDS: usize = 9;
 #[wasm_bindgen(js_name = strandFields)]
 pub fn strand_fields() -> usize {
     STRAND_FIELDS
-}
-
-/// 卷軸最多幾筆待辦。
-#[wasm_bindgen(js_name = maxTodos)]
-pub fn max_todos() -> usize {
-    scroll_types::MAX_TODOS
-}
-
-/// 已經有 `current` 筆待辦時，還能不能再新增。
-#[wasm_bindgen(js_name = canAddTodo)]
-pub fn can_add_todo(current: usize) -> bool {
-    scroll_types::can_add(current)
 }
 
 /// 給 JavaScript 操作的墨煙世界。
@@ -242,11 +232,5 @@ mod tests {
         ink.release_todo_from_bottom(300.0);
         assert_eq!(ink.thoughts(), 5);
         assert_eq!(ink.total(), 9);
-    }
-
-    #[test]
-    fn todo_limit_comes_from_the_shared_rules() {
-        assert!(can_add_todo(max_todos() - 1));
-        assert!(!can_add_todo(max_todos()));
     }
 }

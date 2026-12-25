@@ -2,12 +2,10 @@
 'use strict';
 const assert = require('assert');
 const fs = require('fs');
-const http = require('http');
 const path = require('path');
 const { chromium } = require('playwright');
+const { serve } = require('./serve.js');
 
-const ROOT = path.join(__dirname, '../..');
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm' };
 // limit 是卷軸上限，defaults 是第一次打開時有幾件待辦（其中一件已完成）。
 const PAGES = {
   原版: { file: 'reference/zen-ink-scroll.html', limit: 10, defaults: 6 },
@@ -367,14 +365,8 @@ async function testPerf(browser, base) {
 }
 
 (async () => {
-  const server = http.createServer((req, res) => {
-    const file = path.join(ROOT, path.normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)));
-    if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); res.end(); return; }
-    res.setHeader('Content-Type', TYPES[path.extname(file)] || 'application/octet-stream');
-    res.end(fs.readFileSync(file));
-  });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  const base = `http://127.0.0.1:${server.address().port}/`;
+  const server = await serve();
+  const { base } = server;
   const browser = await chromium.launch();
   let failed = 0;
   const run = async (version, name, test, options, initScript) => {

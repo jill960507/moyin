@@ -4,10 +4,14 @@ use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
 use http_body_util::BodyExt;
-use scroll_api::{ApiError, Store, app};
+use scroll_api::{ApiError, Origins, Store};
 use scroll_types::{MAX_TODOS, TodoText};
 use serde_json::{Value, json};
 use tower::ServiceExt;
+
+fn app(store: Store) -> Router {
+    scroll_api::app(store, Origins::default())
+}
 
 async fn new_app() -> Router {
     app(Store::in_memory().await.unwrap())
