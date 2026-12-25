@@ -133,7 +133,9 @@ const WEB_ONLY_TESTS = {
     await page.keyboard.press('Home');
     assert.equal(await text(page, 'paceText'), '每 10 秒一縷');
     // 文字長短改變時，滑桿不能在手指底下移動。
-    assert.equal((await page.locator('#pace').boundingBox()).x, box.x);
+    // 瀏覽器排版的小數會有不到 0.1 像素的差異，看不出來。
+    const moved = Math.abs((await page.locator('#pace').boundingBox()).x - box.x);
+    assert.ok(moved < 0.5, `滑桿移動了 ${moved} 像素`);
   },
 };
 
