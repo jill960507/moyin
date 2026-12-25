@@ -486,6 +486,42 @@ async function testIncenseReplay(browser, base) {
       }
     });
     assert.equal(absorbed, 8, '固定重播中的各縷煙只收服一次');
+    await page.selectOption('#mode', 'optimized');
+    assert.ok(await page.locator('#backend option[value=gpu]').evaluate(option => option.disabled));
+    assert.equal(await text(page, 'right-title'), 'WASM 遮罩');
+    await page.waitForFunction(() => document.getElementById('status').textContent.includes('100%'));
+    await page.getByRole('button', { name: '暫停', exact: true }).click();
+    const opacityError = await page.evaluate(() => {
+      const opacity = id => {
+        const canvas = document.getElementById(id);
+        return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+      };
+      const before = opacity('left'), after = opacity('right');
+      let mass = 0, delta = 0;
+      for (let i = 3; i < before.length; i += 4){
+        mass += before[i];
+        delta += Math.abs(before[i] - after[i]);
+      }
+      return mass > 0 ? delta / mass : Infinity;
+    });
+    assert.ok(opacityError < 0.25, `WASM 遮罩與原畫法的透明度誤差 ${opacityError}`);
+    await page.getByLabel('只看最佳化').check();
+    assert.ok(await page.locator('#left').isHidden());
+    await page.selectOption('#scale', '0.5');
+    assert.ok(await page.getByRole('button', { name: '繼續', exact: true }).isVisible());
+    assert.ok(await page.locator('#right').evaluate(canvas => {
+      const {data} = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      return canvas.width === 320 && data.some((alpha, i) => i % 4 === 3 && alpha > 20);
+    }), '暫停時切換解析度也應該保留可見的煙');
+    assert.equal(await page.evaluate(async () => {
+      const { RasterResolution } = await import('./raster-resolution.js');
+      const resolution = new RasterResolution();
+      for (let i = 0; i < 16; i++) resolution.observe(40);
+      if (resolution.scale !== 0.5) return resolution.scale;
+      for (let i = 0; i < 180; i++) resolution.observe(16);
+      return resolution.scale;
+    }), 1);
+
   } finally { await context.close(); }
 }
 
@@ -528,7 +564,7 @@ async function testIncenseReplay(browser, base) {
   }
   try {
     await testIncenseReplay(browser, base);
-    console.log('通過　線香墨煙對照頁可重播、暫停及在手機寬度顯示，Rust 與 JS 墨點相符且可手動吸入與放開');
+    console.log('通過　線香墨煙對照頁可重播、暫停及在手機寬度顯示，Rust 與 JS 墨點相符，支援手動吸入與放開、WASM 降級繪製與解析度切換');
   } catch (err) {
     failed++;
     console.log(`失敗　線香墨煙對照頁\n${err.message}`);
