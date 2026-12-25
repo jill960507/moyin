@@ -1,9 +1,15 @@
 //! 墨煙核心：只做運算，不知道自己跑在網頁還是桌面。
 //!
-//! 墨煙的模擬在 P1 實作，目前只有從原版遊戲搬來的上限。
+//! 公式和數值照原版 `reference/zen-ink-scroll.html`。用法是建立一個 [`World`]，
+//! 每一格呼叫 [`World::step`]，再從 [`World::strands`] 讀出墨煙來畫。
 
-/// 畫面上最多同時存在幾縷墨煙（原版的 `MAX_WISPS`）。
-pub const MAX_STRANDS: usize = 42;
+mod strand;
+mod tuning;
+mod world;
+
+pub use strand::{Node, Strand};
+pub use tuning::MAX_STRANDS;
+pub use world::{Area, World};
 
 /// 目前有 `current` 縷墨煙時，還能不能再滋生一縷。
 pub fn can_spawn(current: usize) -> bool {
@@ -11,12 +17,4 @@ pub fn can_spawn(current: usize) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn spawning_stops_at_the_limit() {
-        assert!(can_spawn(MAX_STRANDS - 1));
-        assert!(!can_spawn(MAX_STRANDS));
-    }
-}
+mod tests;
