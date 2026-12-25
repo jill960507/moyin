@@ -11,3 +11,9 @@ workspace = true
 [dependencies]
 ink-core.workspace = true
 scroll-types.workspace = true
+# 開視窗、讀滑鼠鍵盤、畫圖。0.4.16 起可以用 Windows 的中文輸入法。
+macroquad = "0.4.16"
+serde_json = "1.0.157"
+
+[dev-dependencies]
+tempfile = "3"
