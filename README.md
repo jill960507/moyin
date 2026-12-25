@@ -13,7 +13,7 @@ P4：待辦卷軸的後端 `scroll-api` 可以單獨執行了。
 
 P5：網頁版會和本機的後端同步待辦，後端沒開時照常存在瀏覽器裡。桌面版的同步還沒做。規則和試用方法在 [docs/sync.md](docs/sync.md)。
 
-`ink-desktop` 仍是骨架，macroquad 等用到的階段再加。
+P3：桌面版 `ink-desktop` 可以執行了，和網頁版用同一個墨煙核心，畫面是簡單版。待辦存在自己電腦上的檔案，還沒有和網頁版或後端同步（那是 P5）。
 
 墨煙的數值（滋生間隔、數量上限、收服距離等）集中在 `crates/ink-core/src/tuning.rs`，註解標明對應原版的哪一段。
 
@@ -58,6 +58,18 @@ python3 -m http.server 8000 --bind 127.0.0.1 -d docs
 
 然後打開 <http://localhost:8000>。
 
+## 桌面版
+
+```bash
+cargo run --release -p ink-desktop
+```
+
+- 在 Windows 上從安裝 Rust 開始的完整步驟、操作方式和常見問題，寫在 [docs/windows.md](docs/windows.md)。
+- 待辦存成 JSON 檔：Windows 在 `%APPDATA%\moyin\todos.json`，其他系統在 `~/.local/share/moyin/todos.json`。可以用環境變數 `MOYIN_TODOS` 改掉。
+- 中文字用電腦裡已經裝好的字型，可以用環境變數 `MOYIN_FONT` 指定字型檔。
+
+「存待辦」是 `crates/ink-desktop/src/store.rs` 裡的 trait `TodoStore`，目前只有存成檔案的 `JsonStore`，P5 會再加上連後端的版本。
+
 ## 卷軸後端
 
 ```bash
@@ -97,3 +109,5 @@ scripts/check.sh
 調整墨煙公式後，如果想知道和原版差多少，可以另外執行 [tools/compare-reference](tools/compare-reference/README.md)。它不屬於 `check.sh`。
 
 改了網頁版的畫面或操作後，執行 [tools/test-web](tools/test-web/README.md)，用真的瀏覽器對原版和網頁版跑同一組測試。它需要 Playwright，所以也不屬於 `check.sh`。
+
+改了桌面版後，在 Linux 上執行 `tools/test-desktop/run.sh`，它會在虛擬螢幕上打開桌面版，實際打字、點擊和長按，再檢查存下來的待辦。它需要 Xvfb、xdotool、ImageMagick 和 jq，所以也不屬於 `check.sh`。
