@@ -7,6 +7,7 @@ import {Sprites, drawCanvas, makeWebGL} from './sprites.js';
 const WIDTH = 640, HEIGHT = 600, HZ = 60, SEED = 82;
 const FRAME_MS = 1000 / HZ;
 const END = 30 * HZ;
+const BENCH_HOLD = 12, BENCH_FRAMES = 30;
 const $ = id => document.getElementById(id);
 const left = $('left').getContext('2d'), right = $('right').getContext('2d');
 const glCanvas = $('canvas-gl');
@@ -124,9 +125,8 @@ async function main(){
       import(`./incense-reference.js?group=${i}`)));
     const scenes = variants.slice(0, groups).map((v, i) => reference(frozen.memory, v, SEED+i));
     setViews(useGL ? 'benchgl' : 'bench2d');
-    const frameTimes = [];
-    let preparation = 0, submission = 0, stamps = 0;
-    const warmup = 3, maxSamples = 30;
+    const frames = [];
+    const warmup = 3;
     const limitMs = 6000;
     let interrupted = document.hidden;
     const invalidate = () => { interrupted ||= document.hidden; };
@@ -134,12 +134,12 @@ async function main(){
     try {
       let previous = await nextFrame();
       let started = previous;
-      for (let i = 0; i < warmup + maxSamples; i++){
+      for (let i = 0; i < warmup + BENCH_FRAMES; i++){
         if (i === warmup) started = previous;
         const start = performance.now();
         sprites.clear();
         for (const scene of scenes){
-          scene.step(i < warmup + 12);
+          scene.step(i < warmup + BENCH_HOLD);
           scene.collect();
         }
         const ready = performance.now();
@@ -151,25 +151,20 @@ async function main(){
         const wallTime = await nextFrame();
         if (interrupted) throw new Error('分頁曾離開前景，請重測。');
         if (i >= warmup){
-          frameTimes.push(wallTime - previous);
-          preparation += ready - start;
-          submission += submitted - ready;
-          stamps += sprites.data.length / 4;
+          frames.push({
+            interval: wallTime - previous,
+            prepare: ready - start,
+            submit: submitted - ready,
+            stamps: sprites.data.length / 4,
+          });
         }
         previous = wallTime;
-        if (frameTimes.length && wallTime - started >= limitMs) break;
+        if (frames.length && wallTime - started >= limitMs) break;
       }
-      const samples = frameTimes.length;
-      frameTimes.sort((a, b) => a-b);
       return {
         strands: 7*groups,
         renderer: useGL ? 'WebGL2' : 'Canvas 2D',
-        frames: samples,
-        fps: 1000 / (frameTimes.reduce((sum, value) => sum+value, 0) / samples),
-        p95: frameTimes[Math.ceil(samples*0.95)-1],
-        prepareMs: preparation/samples,
-        submitMs: submission/samples,
-        meanStamps: Math.round(stamps/samples),
+        frames,
         jsHeapBytes: performance.memory?.usedJSHeapSize ?? null,
         wasmBytes: frozen.memory.buffer.byteLength,
       };
@@ -177,6 +172,23 @@ async function main(){
       document.removeEventListener('visibilitychange', invalidate);
       scenes.forEach(scene => scene.free());
     }
+  }
+  function summarize({frames, ...run}, count){
+    const selected = frames.slice(0, count);
+    const intervals = selected.map(frame => frame.interval).sort((a, b) => a-b);
+    const mean = key => selected.reduce((sum, frame) => sum+frame[key], 0) / count;
+    return {
+      ...run,
+      frames: count,
+      capturedFrames: frames.length,
+      complete: count === BENCH_FRAMES,
+      includesRelease: count > BENCH_HOLD,
+      fps: 1000 / mean('interval'),
+      p95: intervals[Math.ceil(count*0.95)-1],
+      prepareMs: mean('prepare'),
+      submitMs: mean('submit'),
+      meanStamps: Math.round(mean('stamps')),
+    };
   }
   $('bench').onclick = async () => {
     measuring = true;
@@ -195,10 +207,13 @@ async function main(){
     }catch (err){ error = err.message; }
     finally {
       const round = (_, v) => typeof v === 'number' ? Math.round(v*100)/100 : v;
+      // 對同一煙量只比較兩條路徑都有跑到的模擬幀。
+      const matched = samples.map(run => summarize(run, Math.min(...samples
+        .filter(other => other.strands === run.strands).map(other => other.frames.length))));
       $('results').textContent = JSON.stringify({
         seed: SEED, simulationHz: HZ, raster: [WIDTH, HEIGHT],
         viewport: [innerWidth, innerHeight], devicePixelRatio, webgl: webgl?.renderer ?? null,
-        browser: navigator.userAgent, samples, ...(error ? {error} : {}),
+        browser: navigator.userAgent, samples: matched, ...(error ? {error} : {}),
       }, round, 2);
       $('copy').hidden = $('results').hidden = false;
       measuring = false;

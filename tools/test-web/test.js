@@ -368,13 +368,20 @@ async function testIncenseReplay(browser, base) {
   const context = await browser.newContext(SHORT_PHONE);
   try {
     const page = await context.newPage();
+    await page.addInitScript(() => {
+      const getContext = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+        return type === 'webgl2' ? null : getContext.call(this, type, ...args);
+      };
+    });
     await page.goto(`${base}docs/perf.html`);
     await page.getByRole('link', { name: '線香墨煙與渲染效能對照' }).click();
     const replay = page.getByRole('button', { name: '重播 30 秒' });
     await replay.click();
     await page.getByRole('button', { name: '暫停', exact: true }).click();
     assert.ok(await page.getByRole('button', { name: '繼續', exact: true }).isVisible());
-    assert.match(await text(page, 'status'), /自然飄動/);
+    assert.match(await text(page, 'status'), /自然飄動.*無法使用 WebGL2/);
+    assert.ok(await page.locator('#mode option[value=renderers]').isDisabled());
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), SHORT_PHONE.viewport.width);
     const ink = await page.locator('#right').evaluate(canvas => {
       const {data} = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
