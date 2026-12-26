@@ -40,10 +40,17 @@ export function drawCanvas(ctx, sprites){
 const vertex = `#version 300 es
 layout(location=0) in vec4 stamp;
 uniform vec2 resolution;
+uniform sampler2D brushInsets;
+uniform bool trimmed;
 out vec2 uv;
 out float alpha;
 void main(){
   uv = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+  if (trimmed){
+    int level = int(min(256.0, floor(stamp.w * 256.0)));
+    float inset = texelFetch(brushInsets, ivec2(level, 0), 0).r * (255.0 / 128.0);
+    uv = mix(vec2(inset), vec2(1.0 - inset), uv);
+  }
   vec2 position = (stamp.xy + uv * stamp.z) / resolution;
   gl_Position = vec4(position * vec2(2, -2) + vec2(-1, 1), 0, 1);
   alpha = stamp.w;
@@ -86,6 +93,8 @@ export function makeWebGL(canvas){
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
   const resolution = gl.getUniformLocation(program, 'resolution');
+  const trimmed = gl.getUniformLocation(program, 'trimmed');
+  gl.uniform1i(gl.getUniformLocation(program, 'brushInsets'), 1);
   const buffer = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.enableVertexAttribArray(0);
@@ -98,21 +107,29 @@ export function makeWebGL(canvas){
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+  const insets = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1);
+  gl.bindTexture(gl.TEXTURE_2D, insets);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.activeTexture(gl.TEXTURE0);
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const renderer = gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
   let image, capacity = 0;
   return {
     renderer,
-    draw(sprites){
-      if (gl.isContextLost()) throw new Error('WebGL2 已中斷，請重新載入頁面。');
+    draw(sprites, {trim = false, width = canvas.width, height = canvas.height} = {}){
+      if (gl.isContextLost()) return false;
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clear(gl.COLOR_BUFFER_BIT);
-      if (!sprites.image || !sprites.data.length) return;
+      if (!sprites.image || !sprites.data.length) return !gl.isContextLost();
       if (image !== sprites.image){
         image = sprites.image;
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+        updateInsets(gl, image);
       }
-      gl.uniform2f(resolution, canvas.width, canvas.height);
+      gl.uniform2f(resolution, width, height);
+      gl.uniform1i(trimmed, Number(trim));
       const data = sprites.data;
       if (data.byteLength > capacity){
         capacity = 2 ** Math.ceil(Math.log2(data.byteLength));
@@ -120,6 +137,31 @@ export function makeWebGL(canvas){
       }
       gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, data.length / 4);
+      return !gl.isContextLost();
     },
   };
+}
+
+// 裁去著色器量化後完全透明的外圍，並留一格給紋理雙線性取樣。
+function updateInsets(gl, image){
+  const {width, height} = image;
+  const {data} = image.getContext('2d').getImageData(0, 0, width, height);
+  const bounds = new Uint8Array(257).fill(64);
+  for(let y = 0; y < height; y++){
+    for(let x = 0; x < width; x++){
+      const alpha = data[(y * width + x) * 4 + 3];
+      if (!alpha) continue;
+      const threshold = Math.ceil(255 / alpha);
+      const inset = Math.max(0, Math.floor(128 * Math.min(
+        (x - 1) / width, (width - x - 2) / width,
+        (y - 1) / height, (height - y - 2) / height)));
+      bounds[threshold] = Math.min(bounds[threshold], inset);
+    }
+  }
+  for(let level = 1; level < bounds.length; level++){
+    bounds[level] = Math.min(bounds[level], bounds[level-1]);
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, bounds.length, 1, 0, gl.RED, gl.UNSIGNED_BYTE, bounds);
+  gl.activeTexture(gl.TEXTURE0);
 }

@@ -119,6 +119,51 @@ export class IncenseReplay {
 }
 if (Symbol.dispose) IncenseReplay.prototype[Symbol.dispose] = IncenseReplay.prototype.free;
 
+export class InkRaster {
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        InkRasterFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_inkraster_free(ptr, 0);
+    }
+    /**
+     * @param {Uint8Array | number[]} brush_alpha
+     */
+    constructor(brush_alpha) {
+        const ptr0 = passArray8ToWasm0(brush_alpha, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.inkraster_new(ptr0, len0);
+        this.__wbg_ptr = ret;
+        InkRasterFinalization.register(this, this.__wbg_ptr, this);
+        return this;
+    }
+    /**
+     * 每筆墨點包含 x、y、直徑與透明度。JS 直接填寫同一段 WASM 緩衝區。
+     * @param {number} len
+     * @returns {number}
+     */
+    prepareStamps(len) {
+        const ret = wasm.inkraster_prepareStamps(this.__wbg_ptr, len);
+        return ret >>> 0;
+    }
+    /**
+     * scale 為渲染像素相對於場景座標的比例。
+     * @param {number} width
+     * @param {number} height
+     * @param {number} scale
+     * @returns {number}
+     */
+    render(width, height, scale) {
+        const ret = wasm.inkraster_render(this.__wbg_ptr, width, height, scale);
+        return ret >>> 0;
+    }
+}
+if (Symbol.dispose) InkRaster.prototype[Symbol.dispose] = InkRaster.prototype.free;
+
 /**
  * 給 JavaScript 操作的墨煙世界。
  */
@@ -488,6 +533,9 @@ const IncenseProfileFinalization = (typeof FinalizationRegistry === 'undefined')
 const IncenseReplayFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_incensereplay_free(ptr, 1));
+const InkRasterFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_inkraster_free(ptr, 1));
 const InkWorldFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_inkworld_free(ptr, 1));
@@ -527,6 +575,13 @@ function getUint8ArrayMemory0() {
         cachedUint8ArrayMemory0 = new Uint8Array(wasm.memory.buffer);
     }
     return cachedUint8ArrayMemory0;
+}
+
+function passArray8ToWasm0(arg, malloc) {
+    const ptr = malloc(arg.length * 1, 1) >>> 0;
+    getUint8ArrayMemory0().set(arg, ptr / 1);
+    WASM_VECTOR_LEN = arg.length;
+    return ptr;
 }
 
 function passArrayF64ToWasm0(arg, malloc) {

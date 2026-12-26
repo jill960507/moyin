@@ -4,6 +4,8 @@ import initReference, {InkWorld as RefWorld, strandFields as refFields} from './
 import * as incense from './incense-reference.js';
 import {Sprites, drawCanvas, makeWebGL} from './sprites.js';
 import {rustMotion} from './incense-motion.js';
+import {canvasInkRaster} from './incense-raster.js';
+import {RasterResolution} from './raster-resolution.js';
 
 const WIDTH = 640, HEIGHT = 600, HZ = 60, SEED = 82;
 const FRAME_MS = 1000 / HZ;
@@ -25,7 +27,7 @@ function step(world, held){
   world.step(1 / HZ);
 }
 function reference(memory, variant, seed, motion){
-  variant.resetIncense();
+  variant?.resetIncense();
   const world = RefWorld.crowded(seed, WIDTH, HEIGHT, WIDTH/2, HEIGHT/2, 7);
   const read = strandReader(memory, world, refFields());
   motion?.setSources(read());
@@ -33,13 +35,13 @@ function reference(memory, variant, seed, motion){
     step(held){
       step(world, held);
       const strands = read();
-      variant.advance(strands, world.time(), held);
+      variant?.advance(strands, world.time(), held);
       motion?.step(strands, world.time(), held);
     },
     collect(target = sprites, sample){ variant.drawIncense({ctx: target}, read(), world.time(), sample); },
     collectMotion(target){ motion.draw(target, world.time()); },
     absorbed: () => motion.absorbed(),
-    free(){ world.free(); variant.resetIncense(); motion?.free(); },
+    free(){ world.free(); variant?.resetIncense(); motion?.free(); },
   };
 }
 
@@ -59,33 +61,65 @@ async function main(){
   const [current, frozen] = await Promise.all([initCurrent(), initReference()]);
   const profile = new IncenseProfile();
   const rustSamples = rustPaintSamples.bind(null, current.memory, profile);
+  const mask = canvasInkRaster(right, current.memory, WIDTH);
+  const adaptive = new RasterResolution();
   const renderersOption = $('mode').querySelector('[value=renderers]');
+  const gpuOption = $('backend').querySelector('[value=gpu]');
   let webgl, glError = '';
   try { webgl = makeWebGL(glCanvas); }
   catch (err){ glError = err.message; }
-  if (!webgl) renderersOption.disabled = true;
+  if (!webgl) renderersOption.disabled = gpuOption.disabled = true;
   glCanvas.addEventListener('webglcontextlost', () => {
-    renderersOption.disabled = true;
+    renderersOption.disabled = gpuOption.disabled = true;
+    $('backend').value = 'mask';
     webgl = null;
     if ($('mode').value === 'renderers'){
       $('mode').value = 'current';
       if (!measuring) replay();
     }
+    if ($('mode').value === 'optimized' && !measuring) updateOptimizedView();
     $('status').textContent = 'WebGL2 已中斷，可繼續使用 Canvas 2D。';
   });
 
   let a, b, readCurrent, elapsed, frame, end, previous, raf, paused = false;
   let measuring = false, manual = false, heldManually = false;
-  function setViews(mode){
-    $('left').closest('figure').hidden = mode === 'bench2d' || mode === 'benchgl';
-    const glVisible = mode === 'renderers' || mode === 'benchgl';
+  const rendererLabels = {
+    canvas: '原 Canvas 2D', mask: 'WASM 遮罩', gpu: '原 WebGL2', trim: 'WebGL2 裁邊',
+  };
+  const usesGL = path => path === 'gpu' || path === 'trim';
+  const optimizedPath = () => webgl && $('backend').value === 'gpu' ? 'trim' : 'mask';
+  const currentScale = () => $('scale').value === 'auto' ? ($('solo').checked ? adaptive.scale : 1) : Number($('scale').value);
+  function size(canvas, scale){
+    const width = WIDTH * scale, height = HEIGHT * scale;
+    if (canvas.width !== width || canvas.height !== height){
+      canvas.width = width;
+      canvas.height = height;
+    }
+  }
+  function setViews(mode, benchmarkPath){
+    const optimized = mode === 'optimized';
+    const path = benchmarkPath ?? (optimized ? optimizedPath() : null);
+    $('left').closest('figure').hidden = Boolean(benchmarkPath) || (optimized && $('solo').checked);
+    const glVisible = mode === 'renderers' || usesGL(path);
     glCanvas.hidden = !glVisible;
     $('right').style.visibility = glVisible ? 'hidden' : 'visible';
-    $('left-title').textContent = { current: '現行版', natural: 'JS 原型', motion: 'JS 原型' }[mode] ?? 'Canvas 2D';
-    $('right-title').textContent = glVisible ? 'WebGL2' :
-      ({ current: '線香原型', natural: 'Rust 自然飄升', motion: 'Rust 吸入與釋放' }[mode] ?? 'Canvas 2D');
-    $('manual').hidden = mode !== 'motion';
-    $('hold').hidden = mode !== 'motion' || !manual;
+    $('left-title').textContent = { current: '現行版', natural: 'JS 原型', motion: 'JS 原型', optimized: '原 Canvas 2D' }[mode] ?? 'Canvas 2D';
+    $('right-title').textContent = rendererLabels[path] ?? (glVisible ? 'WebGL2' :
+      ({ current: '線香原型', natural: 'Rust 自然飄升', motion: 'Rust 吸入與釋放' }[mode] ?? 'Canvas 2D'));
+    $('manual').hidden = mode !== 'motion' && !optimized;
+    $('hold').hidden = $('manual').hidden || !manual;
+    $('solo-label').hidden = $('backend-label').hidden = $('scale-label').hidden = !optimized;
+    if (!optimized){
+      size($('right'), 1);
+      size(glCanvas, 1);
+    }
+  }
+  function render(path, scale = 1){
+    size(usesGL(path) ? glCanvas : $('right'), scale);
+    if (usesGL(path)) return webgl?.draw(sprites, {trim: path === 'trim', width: WIDTH, height: HEIGHT}) ?? false;
+    if (path === 'mask') mask.draw(sprites);
+    else drawCanvas(right, sprites);
+    return true;
   }
   function freeReplay(){
     cancelAnimationFrame(raf);
@@ -97,6 +131,7 @@ async function main(){
     freeReplay();
     heldManually = false;
     const mode = $('mode').value;
+    adaptive.reset();
     setViews(mode);
     end = mode === 'natural' ? PRESS_START : manual ? Infinity : END;
     $('replay').textContent = manual ? '重設煙霧' : `重播 ${end/HZ} 秒`;
@@ -105,7 +140,9 @@ async function main(){
       a = InkWorld.crowded(SEED, WIDTH, HEIGHT, WIDTH/2, HEIGHT/2, 7);
       readCurrent = strandReader(current.memory, a, strandFields());
     }
-    b = reference(frozen.memory, incense, SEED, mode === 'motion' ? rustMotion(current.memory) : null);
+    const compareMotion = mode === 'motion' || mode === 'optimized';
+    b = reference(frozen.memory, mode === 'optimized' ? null : incense, SEED,
+      compareMotion ? rustMotion(current.memory) : null);
     elapsed = frame = 0;
     previous = undefined;
     paused = false;
@@ -115,7 +152,12 @@ async function main(){
   }
   function tick(now){
     // 放慢遇到掉幀的片段，避免一次補算過多而失去互動性。
-    if (previous !== undefined) elapsed += Math.min(100, now - previous);
+    if (previous !== undefined){
+      elapsed += Math.min(100, now - previous);
+      if ($('mode').value === 'optimized' && $('solo').checked && $('scale').value === 'auto'){
+        adaptive.observe(now - previous);
+      }
+    }
     previous = now;
     while (frame < end && frame * FRAME_MS < elapsed){
       const held = manual ? heldManually : pressed(frame);
@@ -123,12 +165,26 @@ async function main(){
       if (a) step(a, held);
       b.step(held);
     }
+    paintReplay();
+    if (frame < end) raf = requestAnimationFrame(tick);
+    else $('pause').disabled = true;
+  }
+  function paintReplay(){
     const mode = $('mode').value;
     sprites.clear();
-    b.collect();
-    if (mode === 'renderers' && webgl){
+    if (mode === 'optimized') b.collectMotion(sprites);
+    else b.collect();
+    if (mode === 'optimized'){
+      // 左側對照同一幀墨點。單畫面時讓自動解析度只反映正在使用的渲染路徑。
+      if (!$('solo').checked) drawCanvas(left, sprites);
+      if (!render(optimizedPath(), currentScale())){
+        $('backend').value = 'mask';
+        setViews('optimized');
+        render('mask', currentScale());
+      }
+    }else if (mode === 'renderers'){
       drawCanvas(left, sprites);
-      webgl.draw(sprites);
+      webgl?.draw(sprites);
     }else if (mode === 'natural' || mode === 'motion'){
       drawCanvas(left, sprites);
       sprites.clear();
@@ -143,18 +199,23 @@ async function main(){
     const held = manual ? heldManually : pressed(Math.max(0, frame-1));
     const action = held ? '按住' : (!manual && frame < 6*HZ ? '自然飄動' : '已放開');
     const clock = manual ? '手動操作' : `${(frame/HZ).toFixed(1)} / ${end/HZ} 秒`;
-    const count = mode === 'motion' ? ` · Rust 已收服 ${b.absorbed()} 縷` : '';
-    $('status').textContent = `${clock} · ${action}${count}${!webgl ? ' · 本環境無法使用 WebGL2' : ''}`;
+    const count = mode === 'motion' || mode === 'optimized' ? ` · Rust 已收服 ${b.absorbed()} 縷` : '';
+    const scale = mode === 'optimized' ? ` · ${currentScale() * 100}%` : '';
+    $('status').textContent = `${clock} · ${action}${count}${scale}${!webgl ? ' · 本環境無法使用 WebGL2' : ''}`;
     $('status').title = glError;
-    if (frame < end) raf = requestAnimationFrame(tick);
-    else $('pause').disabled = true;
+  }
+  function updateOptimizedView(){
+    adaptive.reset();
+    setViews('optimized');
+    if (b && (paused || frame >= end)) paintReplay();
   }
 
   function disableControls(disabled){
-    for (const id of ['mode', 'replay', 'pause', 'bench']) $(id).disabled = disabled;
+    for (const id of ['mode', 'replay', 'pause', 'bench', 'backend', 'scale', 'solo']) $(id).disabled = disabled;
   }
   $('replay').onclick = replay;
   $('mode').onchange = () => { manual = false; replay(); };
+  $('backend').onchange = $('solo').onchange = $('scale').onchange = updateOptimizedView;
   $('manual').onclick = () => { manual = !manual; replay(); };
   const hold = $('hold');
   hold.onpointerdown = event => {
@@ -179,14 +240,11 @@ async function main(){
     if (document.hidden && !paused && b && frame < end) $('pause').click();
   });
 
-  // 多組原型各有自己的 seed 與狀態。42 縷是渲染壓力情境，
-  // 由 6 組原型重疊而成，兩條渲染路徑收到相同的墨點序列。
-  let variants;
-  async function measure(groups, useGL){
-    variants ??= await Promise.all(Array.from({length: 6}, (_, i) =>
-      import(`./incense-reference.js?group=${i}`)));
-    const scenes = variants.slice(0, groups).map((v, i) => reference(frozen.memory, v, SEED+i));
-    setViews(useGL ? 'benchgl' : 'bench2d');
+  // 42 縷是六組 Rust 基準場景疊在同一畫布的壓力情境。
+  async function measure(groups, path){
+    const scenes = Array.from({length: groups}, (_, i) =>
+      reference(frozen.memory, null, SEED+i, rustMotion(current.memory)));
+    setViews('bench', path);
     const frames = [];
     const warmup = 3;
     const limitMs = 6000;
@@ -202,13 +260,10 @@ async function main(){
         sprites.clear();
         for (const scene of scenes){
           scene.step(i < warmup + BENCH_HOLD);
-          scene.collect();
+          scene.collectMotion(sprites);
         }
         const ready = performance.now();
-        if (useGL){
-          if (!webgl) throw new Error('WebGL2 已中斷，可重測 Canvas 2D。');
-          webgl.draw(sprites);
-        }else drawCanvas(right, sprites);
+        if (!render(path)) throw new Error('WebGL2 已中斷，可重測 Canvas 2D。');
         const submitted = performance.now();
         const wallTime = await nextFrame();
         if (interrupted) throw new Error('分頁曾離開前景，請重測。');
@@ -225,10 +280,11 @@ async function main(){
       }
       return {
         strands: 7*groups,
-        renderer: useGL ? 'WebGL2' : 'Canvas 2D',
+        renderer: rendererLabels[path],
+        family: usesGL(path) ? 'WebGL2' : 'Canvas 2D',
         frames,
         jsHeapBytes: performance.memory?.usedJSHeapSize ?? null,
-        wasmBytes: frozen.memory.buffer.byteLength,
+        wasmBytes: current.memory.buffer.byteLength + frozen.memory.buffer.byteLength,
       };
     }finally{
       document.removeEventListener('visibilitychange', invalidate);
@@ -262,9 +318,9 @@ async function main(){
     let error = '';
     try {
       for (const groups of [1, 6]){
-        for (const useGL of webgl ? [false, true] : [false]){
-          $('status').textContent = `測量 ${7*groups} 縷 · ${useGL ? 'WebGL2' : 'Canvas 2D'}`;
-          samples.push(await measure(groups, useGL));
+        for (const path of webgl ? ['canvas', 'mask', 'gpu', 'trim'] : ['canvas', 'mask']){
+          $('status').textContent = `測量 ${7*groups} 縷 · ${rendererLabels[path]}`;
+          samples.push(await measure(groups, path));
         }
       }
     }catch (err){ error = err.message; }
@@ -272,7 +328,7 @@ async function main(){
       const round = (_, v) => typeof v === 'number' ? Math.round(v*100)/100 : v;
       // 對同一煙量只比較兩條路徑都有跑到的模擬幀。
       const matched = samples.map(run => summarize(run, Math.min(...samples
-        .filter(other => other.strands === run.strands).map(other => other.frames.length))));
+        .filter(other => other.strands === run.strands && other.family === run.family).map(other => other.frames.length))));
       $('results').textContent = JSON.stringify({
         seed: SEED, simulationHz: HZ, raster: [WIDTH, HEIGHT],
         viewport: [innerWidth, innerHeight], devicePixelRatio, webgl: webgl?.renderer ?? null,

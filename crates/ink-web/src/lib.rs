@@ -5,6 +5,7 @@
 //! 記憶體變大時舊的 `Float32Array` 會失效，所以 JavaScript 每一格都要重新開。
 
 mod incense;
+mod ink_raster;
 mod scroll;
 
 use ink_core::{Area, Edge, Node, Strand, World};

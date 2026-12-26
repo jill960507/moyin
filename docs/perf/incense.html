@@ -34,12 +34,24 @@
       <option value="current">現行版與線香原型</option>
       <option value="natural">JS 原型與 Rust 自然飄升</option>
       <option value="motion">JS 原型與 Rust 吸入／釋放</option>
+      <option value="optimized">原畫法與最佳化</option>
       <option value="renderers">Canvas 2D 與 WebGL2</option>
     </select></label>
     <button id="replay" disabled>重播 30 秒</button>
     <button id="pause" disabled>暫停</button>
     <button id="manual" hidden>手動操作</button>
     <button id="hold" hidden>按住引墨</button>
+    <label id="solo-label" hidden><input type="checkbox" id="solo"> 只看最佳化</label>
+    <label id="backend-label" hidden>最佳化畫法 <select id="backend">
+      <option value="mask">WASM 遮罩</option>
+      <option value="gpu">WebGL2 裁邊</option>
+    </select></label>
+    <label id="scale-label" hidden>解析度 <select id="scale">
+      <option value="auto">自動</option>
+      <option value="1">100%</option>
+      <option value="0.75">75%</option>
+      <option value="0.5">50%</option>
+    </select></label>
   </div>
   <div class="views">
     <figure><figcaption id="left-title">現行版</figcaption><canvas id="left" width="640" height="600"></canvas></figure>
