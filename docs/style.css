@@ -7,6 +7,7 @@
   --vermilion:#a8321f;
   --scroll-paper:#efe6d1;
   --kai:"Yuji Syuku","LXGW WenKai TC","BiauKai","DFKai-SB","STKaiti","KaiTi",serif;
+  --task-font:"LXGW WenKai TC","BiauKai","DFKai-SB","STKaiti","KaiTi","Noto Serif TC","Noto Serif CJK TC",serif;
   --brush:"Yuji Boku","LXGW WenKai TC","BiauKai","DFKai-SB","STKaiti","KaiTi",serif;
   --serif:"Noto Serif TC","Songti TC","PMingLiU","MingLiU",serif;
 }
@@ -91,7 +92,7 @@ li.done .check::after{transform:rotate(-5deg) scale(1);opacity:.9}
 li.pop .check{animation:pop .45s ease}
 @keyframes pop{0%,45%{transform:scale(1)}60%{transform:scale(.9)}100%{transform:scale(1)}}
 .check:focus-visible,.del:focus-visible{outline:2px solid #2a2420;outline-offset:2px;opacity:1}
-.txt{flex:1;min-width:0;min-height:0;word-break:break-word;cursor:pointer;transition:color .5s}
+.txt{flex:1;min-width:0;min-height:0;word-break:break-word;cursor:pointer;transition:color .5s;font-family:var(--task-font)}
 li.done .txt{transition-delay:.4s}
 .txt span{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 6' preserveAspectRatio='none'%3E%3Cpath fill='%232a2420' fill-opacity='.72' d='M0 3.4Q3 1.4 9 1.8 50 3 100 2.4 60 4 30 4.4 8 5.4 2 4.8Z'/%3E%3C/svg%3E") 0 55%/0% 5px no-repeat;transition:background-size .3s ease}
 li.done .txt span{transition:background-size .55s ease .38s}
@@ -117,7 +118,7 @@ li.out{animation:inkOut .9s ease forwards;pointer-events:none}
 
 form.add{display:flex;gap:8px;padding-top:12px;margin-top:6px;border-top:1px solid rgba(150,115,60,.38)}
 /* 輸入框是一道墨線，送出鈕是一方朱印 */
-form.add input{flex:1;min-width:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 10' preserveAspectRatio='none'%3E%3Cpath d='M1 5.6Q4 2.6 12 3.3Q80 5 150 4.1Q230 3 299 4.9Q240 5.2 206 5.8Q120 7.4 60 7.1Q14 8.6 5 7.6Q1 7 1 5.6Z' fill='%232a2420'/%3E%3Cpath d='M190 6.9Q240 5.9 284 6.1Q240 6.7 190 7.4Z' fill='%232a2420' opacity='.5'/%3E%3C/svg%3E") 0 100%/100% 9px no-repeat;border:0;border-radius:0;padding:9px 4px 12px;font-family:var(--kai);font-size:16.5px;letter-spacing:.06em;color:#2b2621;outline:none}
+form.add input{flex:1;min-width:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 10' preserveAspectRatio='none'%3E%3Cpath d='M1 5.6Q4 2.6 12 3.3Q80 5 150 4.1Q230 3 299 4.9Q240 5.2 206 5.8Q120 7.4 60 7.1Q14 8.6 5 7.6Q1 7 1 5.6Z' fill='%232a2420'/%3E%3Cpath d='M190 6.9Q240 5.9 284 6.1Q240 6.7 190 7.4Z' fill='%232a2420' opacity='.5'/%3E%3C/svg%3E") 0 100%/100% 9px no-repeat;border:0;border-radius:0;padding:9px 4px 12px;font-family:var(--task-font);font-size:16.5px;letter-spacing:.06em;color:#2b2621;outline:none}
 form.add input::placeholder{color:#7d6f58}
 form.add input:focus{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 10' preserveAspectRatio='none'%3E%3Cpath d='M1 5.6Q4 2.6 12 3.3Q80 5 150 4.1Q230 3 299 4.9Q240 5.2 206 5.8Q120 7.4 60 7.1Q14 8.6 5 7.6Q1 7 1 5.6Z' fill='%23a8321f'/%3E%3Cpath d='M190 6.9Q240 5.9 284 6.1Q240 6.7 190 7.4Z' fill='%23a8321f' opacity='.5'/%3E%3C/svg%3E")}
 form.add button{flex:none;align-self:center;font-family:var(--kai);font-size:17px;letter-spacing:.12em;padding:8px 9px 8px 11px;color:#f6e9dc;background:var(--vermilion);border:0;border-radius:5px 3px 6px 4px;transform:rotate(-2.5deg);box-shadow:inset 0 0 0 2px var(--vermilion),inset 0 0 0 3.2px rgba(246,233,220,.78),inset 0 0 9px 2px rgba(0,0,0,.28);opacity:.92;cursor:pointer;transition:opacity .25s,transform .1s}
