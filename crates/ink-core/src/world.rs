@@ -3,6 +3,7 @@
 use rand::rngs::Xoshiro256PlusPlus;
 use rand::{RngExt, SeedableRng};
 
+use crate::incense::{IncensePaintPoint, LivePlume};
 use crate::strand::Surroundings;
 use crate::tuning::*;
 use crate::{Node, Strand};
@@ -43,6 +44,10 @@ impl Area {
         self.center
     }
 
+    pub fn size(&self) -> (f64, f64) {
+        (self.width, self.height)
+    }
+
     pub fn heart_radius(&self) -> f64 {
         self.heart_radius
     }
@@ -75,12 +80,23 @@ pub struct World {
     gravity: f64,
     boost: f64,
     absorbed: usize,
+    incense: bool,
 }
 
 impl World {
     /// 開場就有五縷已經拖著煙尾的墨煙。
     pub fn new(seed: u64, area: Area) -> Self {
-        let mut world = Self::with_strands(seed, area, OPENING_STRANDS, WARM_UP_STEPS);
+        Self::opening(seed, area, false)
+    }
+
+    /// 用線香煙的自然飄升與逐段牽引。場景座標為 640 × 600。
+    pub fn incense(seed: u64, area: Area) -> Self {
+        Self::opening(seed, area, true)
+    }
+
+    fn opening(seed: u64, area: Area, incense: bool) -> Self {
+        let warm_up = if incense { 0 } else { WARM_UP_STEPS };
+        let mut world = Self::with_strands(seed, area, OPENING_STRANDS, warm_up, incense);
         // 預演完再讓它們從淡到濃浮現。
         for strand in &mut world.strands {
             strand.born = OPENING_BORN;
@@ -90,13 +106,13 @@ impl World {
 
     /// 給效能測試用：一開始就有 `count` 縷長到最長的墨煙，上限也改成 `count`。
     pub fn crowded(seed: u64, area: Area, count: usize) -> Self {
-        let mut world = Self::with_strands(seed, area, count, CROWDED_WARM_UP_STEPS);
+        let mut world = Self::with_strands(seed, area, count, CROWDED_WARM_UP_STEPS, false);
         world.limit = count;
         world
     }
 
     /// 放進 `count` 縷墨煙，再預演 `warm_up` 格讓它們長出煙尾。
-    fn with_strands(seed: u64, area: Area, count: usize, warm_up: usize) -> Self {
+    fn with_strands(seed: u64, area: Area, count: usize, warm_up: usize, incense: bool) -> Self {
         let mut world = Self {
             area,
             rng: Xoshiro256PlusPlus::seed_from_u64(seed),
@@ -111,6 +127,7 @@ impl World {
             gravity: 0.0,
             boost: 0.0,
             absorbed: 0,
+            incense,
         };
         for _ in 0..count {
             world.spawn();
@@ -125,6 +142,27 @@ impl World {
     /// 目前所有的墨煙。
     pub fn strands(&self) -> &[Strand] {
         &self.strands
+    }
+
+    pub fn uses_incense(&self) -> bool {
+        self.incense
+    }
+
+    /// 每縷寫進同一個取樣緩衝區，由繪圖端在覆寫前讀取。
+    pub fn paint_incense(
+        &self,
+        points: &mut Vec<IncensePaintPoint>,
+        mut draw: impl FnMut(&[IncensePaintPoint]),
+    ) {
+        for strand in &self.strands {
+            let visibility = strand.visibility();
+            if let Some(incense) = &strand.incense
+                && visibility > 0.01
+            {
+                incense.paint(self.time, visibility, points);
+                draw(points);
+            }
+        }
     }
 
     pub fn area(&self) -> Area {
@@ -321,7 +359,14 @@ impl World {
             boost: self.boost,
         };
         for strand in &mut self.strands {
-            strand.step(dt, &around);
+            if let Some(incense) = &mut strand.incense {
+                strand.born = (strand.born + dt / BIRTH_SECONDS).min(1.0);
+                if incense.step(self.time, self.area.center, dt, self.pressing) {
+                    strand.dissolve = DISSOLVED;
+                }
+            } else {
+                strand.step(dt, &around);
+            }
         }
     }
 
@@ -334,23 +379,38 @@ impl World {
             heart_radius,
         } = self.area;
         let mut head = center;
+        let left = if self.incense {
+            width * 0.22
+        } else {
+            SPAWN_MARGIN
+        };
         for _ in 0..SPAWN_TRIES {
-            head.x = SPAWN_MARGIN
+            head.x = left
                 + self.rng.random_range(0.0..1.0)
-                    * (width - SPAWN_MARGIN * 2.0).max(SPAWN_MIN_SPAN);
+                    * (width - left - SPAWN_MARGIN).max(SPAWN_MIN_SPAN);
             let (top, span) = if self.rng.random_bool(SPAWN_LOWER_CHANCE) {
                 (
                     height * SPAWN_LOWER_TOP,
                     height * SPAWN_LOWER_SPAN - SPAWN_BOTTOM_MARGIN,
                 )
             } else {
-                (SPAWN_MARGIN, height * SPAWN_UPPER_SPAN - SPAWN_MARGIN)
+                // 線香煙從下往上長，源頭稍微離開上緣才有空間翻捲。
+                let top = if self.incense {
+                    height * 0.28
+                } else {
+                    SPAWN_MARGIN
+                };
+                (top, height * SPAWN_UPPER_SPAN - top)
             };
             head.y = top + self.rng.random_range(0.0..1.0) * span.max(SPAWN_MIN_SPAN);
             if (head.x - center.x).hypot(head.y - center.y) >= heart_radius * SPAWN_CLEAR_RADII {
                 break;
             }
         }
-        self.strands.push(Strand::new(head, &mut self.rng));
+        let mut strand = Strand::new(head, &mut self.rng);
+        if self.incense {
+            strand.incense = LivePlume::new(head, strand.phase, strand.width).map(Box::new);
+        }
+        self.strands.push(strand);
     }
 }

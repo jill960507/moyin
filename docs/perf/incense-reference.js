@@ -1,4 +1,4 @@
-import {paintIncense} from './incense-paint.js';
+import {paintIncense} from '../js/incense-paint.js';
 
 // 一縷香煙由同一個源頭連續升起。每個高度讀取煙離開源頭時的風，
 // 同一個彎會隨煙向上移動，靠近源頭則維持細直。

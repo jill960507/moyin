@@ -2,10 +2,10 @@ import initCurrent, {IncenseProfile, InkWorld, strandFields} from '../pkg/ink_we
 import {drawSmoke, strandReader} from '../js/smoke.js';
 import initReference, {InkWorld as RefWorld, strandFields as refFields} from './ink_web.js';
 import * as incense from './incense-reference.js';
-import {Sprites, drawCanvas, makeWebGL} from './sprites.js';
+import {Sprites, drawCanvas, makeWebGL} from '../js/sprites.js';
 import {rustMotion} from './incense-motion.js';
-import {canvasInkRaster} from './incense-raster.js';
-import {RasterResolution} from './raster-resolution.js';
+import {canvasInkRaster} from '../js/incense-raster.js';
+import {RasterResolution} from '../js/raster-resolution.js';
 
 const WIDTH = 640, HEIGHT = 600, HZ = 60, SEED = 82;
 const FRAME_MS = 1000 / HZ;

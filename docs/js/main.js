@@ -1,8 +1,9 @@
 // 網頁版的進入點。墨煙怎麼動由 Rust（wasm）決定，這裡負責版面、輸入和畫圖。
 
-import init, { InkWorld, strandFields } from '../pkg/ink_web.js';
+import init, { InkWorld } from '../pkg/ink_web.js';
 import { buildPaper } from './paper.js';
-import { drawSmoke, strandReader } from './smoke.js';
+import { createIncenseDisplay } from './incense-display.js';
+import { RasterResolution } from './raster-resolution.js';
 import { ageScroll } from './aging.js';
 import { inkText } from './brush.js';
 import { HOLD_CLEAR, buildHeart, drawHeart } from './heart.js';
@@ -14,9 +15,10 @@ import { watchRest } from './rest.js';
 // 待辦化成的墨煙同時最多幾縷。一件化成兩縷，所以十件以內和原版一樣一口氣放完，
 // 更多件就等前面的散了再放，畫面才不會卡。
 const MAX_TODO_SMOKE = 20;
+const STEP = 1/60;
 
 const canvas = document.getElementById('ink');
-const paper = document.createElement('canvas');
+const paper = document.getElementById('paper');
 const scrollEl = document.getElementById('scroll');
 const nThought = document.getElementById('nThought');
 const nAbsorbed = document.getElementById('nAbsorbed');
@@ -64,16 +66,16 @@ async function start(){
 
   let area = resizeScreen();
   const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-  const world = new InkWorld(seed, area.w, area.h, area.cx, area.cy);
-  const readStrands = strandReader(memory, world, strandFields());
+  const world = InkWorld.incense(seed, area.w, area.h, area.cx, area.cy);
+  const drawIncense = createIncenseDisplay(memory, world, document.getElementById('incense'));
+  const quality = new RasterResolution();
   let R = world.heartRadius(), art = buildHeart(R, screen.DPR);
 
-  let paperReady = false, paperTimer = 0;
+  let paperTimer = 0;
   const schedulePaper = (delay, afterPaper) => {
     clearTimeout(paperTimer);
     paperTimer = setTimeout(() => {
       buildPaper(paper, screen.W, screen.H, isWide() ? area.w + 40 : screen.W);
-      paperReady = true;
       afterPaper?.();
     }, delay);
   };
@@ -82,6 +84,7 @@ async function start(){
     area = resizeScreen();
     world.resize(area.w, area.h, area.cx, area.cy);
     R = world.heartRadius();
+    quality.reset();
     // 重畫筆墨比較花時間，等視窗大小停下來再做，之前先縮放舊圖。
     schedulePaper(140, () => { art = buildHeart(R, screen.DPR); inkHeadings(); ageScroll(scrollEl); });
   };
@@ -103,20 +106,25 @@ async function start(){
   startSync(scroll);
 
   /* ---------- 長按互動 ---------- */
-  let holding = false, clearedThisPress = false, calmShown = false;
+  let holding = false, clearedThisPress = false, calmShown = false, pointer = null;
   const hold = on => {
     holding = on;
     world.setPressing(on);
     canvas.style.cursor = on ? 'grabbing' : 'pointer';
   };
   canvas.addEventListener('pointerdown', e => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (pointer !== null || !e.isPrimary || e.button !== 0) return;
+    pointer = e.pointerId;
     clearedThisPress = false; calmShown = false;
     hold(true);
     try { canvas.setPointerCapture(e.pointerId); } catch(_){}
     e.preventDefault();
   });
-  for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, () => hold(false));
+  const release = () => { pointer = null; hold(false); };
+  const endPointer = e => { if (e.pointerId === pointer) release(); };
+  for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, endPointer);
+  canvas.addEventListener('lostpointercapture', endPointer);
+  window.addEventListener('blur', release);
   canvas.addEventListener('contextmenu', e => e.preventDefault());
 
   /* ---------- 狀態列 ---------- */
@@ -131,21 +139,26 @@ async function start(){
   updateStatus();
 
   /* ---------- 主迴圈 ---------- */
-  let last = performance.now(), statusAcc = 0, ringA = 0, calmT = 0;
+  let raf, last, accumulated = 0, statusAcc = 0, ringA = 0, calmT = 0;
   const rest = watchRest();
 
   function frame(now){
-    requestAnimationFrame(frame);
+    if (document.hidden) return;
+    raf = requestAnimationFrame(frame);
+    const interval = last === undefined ? 0 : now - last;
     // 長按時手指可能完全不動，但還是在操作。
     const resting = !holding && rest.isResting(now);
-    if (resting && !rest.isDue(now - last)) return;
+    if (resting && !rest.isDue(interval)) return;
 
-    const dt = Math.min(0.05, Math.max(0, (now - last)/1000));
+    const dt = Math.min(0.05, Math.max(0, interval/1000));
     last = now;
+    if (!resting) quality.observe(interval);
     world.setResting(resting);
-    // 閒置時一格的時間是平常的兩倍，分兩步算，墨煙的動作才會和平常一樣。
-    if (resting){ world.step(dt/2); world.step(dt/2); }
-    else world.step(dt);
+    accumulated += dt;
+    while (accumulated >= STEP){
+      world.step(STEP);
+      accumulated -= STEP;
+    }
 
     const holdTime = world.pressTime();
     ringA += ((holding ? 1 : 0) - ringA) * Math.min(1, dt*6);
@@ -155,16 +168,22 @@ async function start(){
 
     const {ctx, W, H, DPR} = screen, t = world.time();
     ctx.setTransform(DPR,0,0,DPR,0,0);
-    if (paperReady) ctx.drawImage(paper,0,0,W,H);
-    else { ctx.fillStyle = '#f5f2eb'; ctx.fillRect(0,0,W,H); }
-    drawSmoke(screen, readStrands(), t);
+    ctx.clearRect(0,0,W,H);
+    drawIncense(ctx, area, quality.scale, DPR);
     drawHeart(ctx, {cx: area.cx, cy: area.cy, R, art, t, dt,
                     G: world.gravity(), boost: world.boost(), holdTime, ringA, calmT});
 
     statusAcc += dt;
     if (statusAcc > 0.25){ statusAcc = 0; updateStatus(); if (layoutChanged()) relayout(); }
   }
-  requestAnimationFrame(t => { last = t; frame(t); });
+  document.addEventListener('visibilitychange', () => {
+    cancelAnimationFrame(raf);
+    last = undefined;
+    accumulated = 0;
+    if (document.hidden) release();
+    else raf = requestAnimationFrame(frame);
+  });
+  if (!document.hidden) raf = requestAnimationFrame(frame);
 }
 
 start().catch(err => {

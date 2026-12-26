@@ -6,6 +6,7 @@ use rand::RngExt;
 use rand::rngs::Xoshiro256PlusPlus;
 
 use crate::Area;
+use crate::incense::LivePlume;
 use crate::tuning::*;
 
 /// 煙身上的一個點，單位是像素。
@@ -54,6 +55,7 @@ pub struct Strand {
     pub(crate) ink: Ink,
     /// 是不是由完成的待辦化成的。
     pub(crate) from_todo: bool,
+    pub(crate) incense: Option<Box<LivePlume>>,
 }
 
 impl Strand {
@@ -76,6 +78,7 @@ impl Strand {
             width: rng.random_range(WIDTH),
             ink: INKS[rng.random_range(0..INKS.len())],
             from_todo: false,
+            incense: None,
         }
     }
 

@@ -102,12 +102,38 @@ const heartPixels = page => page.evaluate(() => {
   const cx = canvas.clientWidth / 2, cy = (top - 6) * 0.54;
   const { data } = canvas.getContext('2d').getImageData((cx - 30) * k, (cy - 30) * k, 60 * k, 60 * k);
   let dark = 0;
-  for (let i = 0; i < data.length; i += 4) if (data[i] < 60) dark++;
+  for (let i = 0; i < data.length; i += 4) if (data[i] < 60 && data[i+3] > 180) dark++;
   return dark / (data.length / 4);
 });
 
 /** 只測網頁版：手機版面的問題，以及原版沒有的功能。 */
 const WEB_ONLY_TESTS = {
+  async 切到背景時停止繪圖並在回來時恢復(page) {
+    await page.waitForFunction(() => {
+      const layer = document.querySelector('#incense');
+      if (layer.hidden) return false;
+      const {data} = layer.getContext('2d').getImageData(0, 0, layer.width, layer.height);
+      return data.some((alpha, i) => i % 4 === 3 && alpha > 12);
+    });
+    const drawn = await page.evaluate(async () => {
+      const html = document.querySelector('#ink');
+      const ctx = html.getContext('2d');
+      const drawImage = ctx.drawImage.bind(ctx);
+      let frames = 0;
+      ctx.drawImage = (...args) => { frames++; return drawImage(...args); };
+      const visibility = async hidden => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+        document.dispatchEvent(new Event('visibilitychange'));
+        frames = 0;
+        for(let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+        return frames;
+      };
+      try { return [await visibility(true), await visibility(false)]; }
+      finally { delete document.hidden; delete ctx.drawImage; }
+    });
+    assert.equal(drawn[0], 0, '背景不應重繪');
+    assert.ok(drawn[1] > 0, '回到頁面後應恢復繪圖');
+  },
   async 矮的手機畫面看得到墨心和至少三件待辦(page, { defaults }) {
     await addTodos(page, 3 - defaults);
     await page.waitForTimeout(2300);   // 等卷軸展開
@@ -126,6 +152,12 @@ const WEB_ONLY_TESTS = {
     await page.setViewportSize({ width: 375, height: 593 });
     await page.waitForTimeout(800);
     assert.ok(await heartPixels(page) > 0.2, '看不到墨心');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => {
+      const layer = document.querySelector('#incense');
+      return layer.clientHeight === innerHeight &&
+        layer.clientWidth === document.querySelector('#scroll').offsetLeft - 12;
+    });
   },
   async 滑桿可以調整墨煙生成速度而且會記住(page) {
     assert.equal(await text(page, 'paceText'), '每 2.5 秒一縷');
@@ -399,7 +431,7 @@ async function testIncenseReplay(browser, base) {
       const { strandReader } = await import('../js/smoke.js');
       const { drawIncense, resetIncense } = await import('./incense-reference.js?comparison');
       const { rustPaintSamples } = await import('./incense.js');
-      const { Sprites } = await import('./sprites.js');
+      const { Sprites } = await import('../js/sprites.js');
       const [current, frozen] = await Promise.all([init(), initFrozen()]);
       const world = InkWorld.crowded(82, 640, 600, 320, 300, 7);
       const read = strandReader(frozen.memory, world, strandFields());
@@ -446,7 +478,7 @@ async function testIncenseReplay(browser, base) {
       const { strandReader } = await import('../js/smoke.js');
       const prototype = await import('./incense-reference.js?motion-comparison');
       const { rustMotion } = await import('./incense-motion.js');
-      const { Sprites } = await import('./sprites.js');
+      const { Sprites } = await import('../js/sprites.js');
       const [current, frozen] = await Promise.all([init(), initFrozen()]);
       const world = InkWorld.crowded(82, 640, 600, 320, 300, 7);
       const read = strandReader(frozen.memory, world, strandFields());
@@ -514,7 +546,7 @@ async function testIncenseReplay(browser, base) {
       return canvas.width === 320 && data.some((alpha, i) => i % 4 === 3 && alpha > 20);
     }), '暫停時切換解析度也應該保留可見的煙');
     assert.equal(await page.evaluate(async () => {
-      const { RasterResolution } = await import('./raster-resolution.js');
+      const { RasterResolution } = await import('../js/raster-resolution.js');
       const resolution = new RasterResolution();
       for (let i = 0; i < 16; i++) resolution.observe(40);
       if (resolution.scale !== 0.5) return resolution.scale;

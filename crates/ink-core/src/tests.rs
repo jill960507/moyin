@@ -92,6 +92,48 @@ fn a_strand_spawns_every_two_and_a_half_seconds_unless_pressing() {
     assert_eq!(world.strands().len(), 0);
 }
 
+#[test]
+fn live_incense_releases_the_same_smoke_and_counts_only_thoughts() {
+    let mut world = World::incense(82, Area::new(640.0, 600.0, Node { x: 320.0, y: 324.0 }));
+    let mut scratch = Vec::new();
+    let mut positions = |world: &World| {
+        let mut points = Vec::new();
+        world.paint_incense(&mut scratch, |plume| {
+            points.extend(plume.iter().map(|point| point.sample.position));
+        });
+        points
+    };
+    world.set_spawn_interval(10.0);
+    run(&mut world, 2.0, |_| {});
+    world.set_pressing(true);
+    run(&mut world, 1.0, |_| {});
+    let before = positions(&world);
+    assert!(!before.is_empty());
+    let retained = world.strands()[0].phase();
+    world.set_pressing(false);
+    world.step(DT);
+    let after = positions(&world);
+    assert_eq!(before.len(), after.len());
+    assert!(
+        before
+            .iter()
+            .zip(after)
+            .all(|(a, b)| (a.x - b.x).hypot(a.y - b.y) < 10.0)
+    );
+    run(&mut world, 30.0, |_| {});
+    assert_eq!(world.strands()[0].phase(), retained);
+    assert_ne!(positions(&world)[0], before[0]);
+    assert_eq!(world.absorbed(), 0);
+
+    let expected = world.strands().len();
+    world.release_todo(Edge::Bottom, 100.0);
+    assert_eq!(world.strands().len(), expected + 2);
+    world.set_pressing(true);
+    run(&mut world, 8.0, |_| {});
+    assert!(world.strands().is_empty());
+    assert_eq!(world.absorbed(), expected);
+}
+
 /// 不長按，數 `seconds` 秒內多了幾縷。
 fn spawned_in(world: &mut World, seconds: f64) -> usize {
     let before = world.strands().len();

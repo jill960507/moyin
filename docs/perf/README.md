@@ -35,4 +35,4 @@
 
 ## 原型來源
 
-`incense-reference.js` 的 JavaScript 運動與取樣公式，以及 `ink_web_bg.wasm`，對應最終確認的「隨風飄動」原型。共用的筆刷與墨點繪製抽到 `incense-paint.js`，兩側因此可只比較煙絲取樣的差異。這裡保留當時的 WASM 與相容的 JavaScript 綁定，讓後續改動可和固定版本重播比較。若需重建其 Rust 來源，在獨立 checkout 使用提交 `98a760a5a11bc9ddd7555c80291f15bc7e5d63ad`，執行 `git apply --unidiff-zero <參考目錄>/incense-reference.patch` 後執行 `scripts/build-web.sh`。二進位重建結果會受 Rust 工具鏈版本影響。
+`incense-reference.js` 的 JavaScript 運動與取樣公式，以及 `ink_web_bg.wasm`，對應最終確認的「隨風飄動」原型。正式頁面和對照頁共用 [筆刷與墨點繪製](../js/incense-paint.js)。這裡保留當時的 WASM 與相容的 JavaScript 綁定，讓後續改動可和固定版本重播比較。若需重建其 Rust 來源，在獨立 checkout 使用提交 `98a760a5a11bc9ddd7555c80291f15bc7e5d63ad`，執行 `git apply --unidiff-zero <參考目錄>/incense-reference.patch` 後執行 `scripts/build-web.sh`。二進位重建結果會受 Rust 工具鏈版本影響。
