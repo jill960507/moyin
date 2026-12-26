@@ -3,16 +3,19 @@
 
 mod motion;
 
+pub(crate) use motion::LivePlume;
 pub use motion::{IncensePaintPoint, IncenseScene, IncenseSource};
 
 use crate::Node;
 
 /// 一縷煙在自然飄升時的形狀參數。長度、速度單位為像素與像素／秒。
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IncensePlume {
     source: Node,
     phase: f64,
     height: f64,
     speed: f64,
+    sample_gap: f64,
 }
 
 /// 煙絲取樣。濃度是局部值，繪製時還可乘上整縷煙的可見度。
@@ -47,13 +50,14 @@ impl IncensePlume {
             height: (172.0 + 0.96 * width + 31.0 * (phase * 3.0).sin())
                 * (trail_nodes.min(40) as f64 / 40.0),
             speed: 47.0 + 8.0 * phase.cos(),
+            sample_gap: 0.85,
         })
     }
 
     /// 沿著煙絲逐點取樣，保留約 0.85 像素的垂直間隔。
     pub fn samples(&self, time: f64) -> impl Iterator<Item = IncenseSample> + '_ {
         let count = if time.abs() <= f64::MAX / 4.0 {
-            (self.height / 0.85).ceil() as usize + 1
+            (self.height / self.sample_gap).ceil() as usize + 1
         } else {
             0
         };

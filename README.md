@@ -14,6 +14,8 @@ P4：待辦卷軸的後端 `scroll-api` 可以單獨執行了。
 
 P5：後端開著時，網頁版和桌面版會同步待辦；後端沒開時，各自存在瀏覽器和本機檔案裡，照常能用。規則和試用方法在 [docs/sync.md](docs/sync.md)。
 
+P6-4：網頁版的雜念改為線香墨煙。長按時逐段牽引，放開後從當下位置繼續飄。Rust 計算運動，WASM 遮罩合成墨點，瀏覽器依幀率調整墨煙畫布的解析度。可在 [效能對照頁](docs/perf/README.md) 單獨重播這套運動。
+
 P3：桌面版 `ink-desktop` 可以執行了，和網頁版用同一個墨煙核心，畫面是簡單版。待辦存在自己電腦上的檔案。
 
 墨煙的數值（滋生間隔、數量上限、收服距離等）集中在 `crates/ink-core/src/tuning.rs`，註解標明對應原版的哪一段。
@@ -37,7 +39,7 @@ P3：桌面版 `ink-desktop` 可以執行了，和網頁版用同一個墨煙核
 | 位置 | 內容 |
 | --- | --- |
 | `docs/index.html`、`docs/style.css`、`docs/js/` | 手寫的畫面和操作 |
-| `docs/perf.html` | 效能頁，比較原版和 Rust 版各撐得住幾縷墨煙 |
+| `docs/perf.html` | 效能頁，保留原版和舊版網頁的畫法基準，附線香墨煙對照 |
 | `docs/pkg/` | 由 `scripts/build-web.sh` 產生，不要手動修改 |
 
 改了 `ink-core`、`scroll-types` 或 `ink-web` 之後要重新建置：

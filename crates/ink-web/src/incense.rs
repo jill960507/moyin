@@ -1,6 +1,6 @@
-//! 將自然飄升的煙絲取樣寫入連續緩衝區，供網頁對照頁讀取。
+//! 將線香取樣寫入連續緩衝區，供正式網頁與對照頁讀取。
 
-use ink_core::{IncensePlume, IncenseScene, IncenseSource, Node};
+use ink_core::{IncensePaintPoint, IncensePlume, IncenseScene, IncenseSource, Node};
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -66,8 +66,7 @@ impl Default for IncenseProfile {
 pub struct IncenseReplay {
     scene: IncenseScene,
     sources: Vec<IncenseSource>,
-    points: Vec<f64>,
-    lengths: Vec<u32>,
+    paint: PaintBuffer,
 }
 
 #[wasm_bindgen]
@@ -95,42 +94,57 @@ impl IncenseReplay {
 
     /// 依煙縷分組。每點七個 Profile 欄位，再加一個擴散量 spread。
     pub fn collect(&mut self, time: f64) {
-        self.lengths.clear();
-        self.points.clear();
-        self.scene.paint(&self.sources, time, |plume| {
-            self.lengths.push(plume.len() as u32);
-            for point in plume {
-                let sample = point.sample;
-                self.points.extend([
-                    sample.position.x,
-                    sample.position.y,
-                    sample.density,
-                    sample.radius,
-                    sample.openness,
-                    sample.fold,
-                    sample.split_offset,
-                    point.spread,
-                ]);
-            }
-        });
+        self.paint.clear();
+        self.scene
+            .paint(&self.sources, time, |plume| self.paint.push(plume));
     }
 
     #[wasm_bindgen(js_name = pointPtr)]
     pub fn point_ptr(&self) -> *const f64 {
-        self.points.as_ptr()
+        self.paint.points.as_ptr()
     }
 
     #[wasm_bindgen(js_name = lengthsPtr)]
     pub fn lengths_ptr(&self) -> *const u32 {
-        self.lengths.as_ptr()
+        self.paint.lengths.as_ptr()
     }
 
     #[wasm_bindgen(js_name = plumeCount)]
     pub fn plume_count(&self) -> usize {
-        self.lengths.len()
+        self.paint.lengths.len()
     }
 
     pub fn absorbed(&self) -> usize {
         self.scene.absorbed()
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct PaintBuffer {
+    pub points: Vec<f64>,
+    pub lengths: Vec<u32>,
+}
+
+impl PaintBuffer {
+    pub fn clear(&mut self) {
+        self.points.clear();
+        self.lengths.clear();
+    }
+
+    pub fn push(&mut self, plume: &[IncensePaintPoint]) {
+        self.lengths.push(plume.len() as u32);
+        for point in plume {
+            let sample = point.sample;
+            self.points.extend([
+                sample.position.x,
+                sample.position.y,
+                sample.density,
+                sample.radius,
+                sample.openness,
+                sample.fold,
+                sample.split_offset,
+                point.spread,
+            ]);
+        }
     }
 }
