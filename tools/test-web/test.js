@@ -109,6 +109,31 @@ const heartPixels = page => page.evaluate(() => {
 
 /** 只測網頁版：手機版面的問題，以及原版沒有的功能。 */
 const WEB_ONLY_TESTS = {
+  async 預覽限制表單時仍能落筆和用Enter新增待辦(page) {
+    const preview = new URL('sandbox-preview.html', page.url()).href;
+    await page.route(preview, route => route.fulfill({
+      contentType: 'text/html',
+      body: '<iframe title="試玩" sandbox="allow-scripts allow-same-origin" src="index.html" style="width:100%;height:90vh;border:0"></iframe>',
+    }));
+    await page.goto(preview);
+    const app = page.frameLocator('iframe');
+    const input = app.getByRole('textbox', {name: '新增待辦事項'});
+    const button = app.getByRole('button', {name: '落筆，新增待辦事項'});
+    await app.locator('li.task').first().waitFor();
+    await input.fill('滑鼠落筆測試');
+    await button.click();
+    assert.equal(await app.getByText('滑鼠落筆測試', {exact:true}).count(), 1);
+
+    await input.fill('鍵盤落筆測試');
+    await input.dispatchEvent('keydown', {key:'Enter', isComposing:true, bubbles:true, cancelable:true});
+    assert.equal(await app.getByText('鍵盤落筆測試', {exact:true}).count(), 0);
+    await input.press('Enter');
+    assert.equal(await app.getByText('鍵盤落筆測試', {exact:true}).count(), 1);
+    await page.reload();
+    await app.getByText('鍵盤落筆測試', {exact:true}).waitFor();
+    assert.equal(await app.getByText('滑鼠落筆測試', {exact:true}).count(), 1);
+    assert.equal(await app.getByText('鍵盤落筆測試', {exact:true}).count(), 1);
+  },
   async 切到背景時停止繪圖並在回來時恢復(page) {
     await page.waitForFunction(() => {
       const layer = document.querySelector('#incense');

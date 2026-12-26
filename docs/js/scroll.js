@@ -155,10 +155,15 @@ export function createScroll({canRelease, onRelease}){
     save(); updateMeta();
   }
 
-  formEl.addEventListener('submit', e => { e.preventDefault(); addTask(inputEl.value); });
-  // 避免中文輸入法選字時按 Enter 誤送出
+  const submitTask = e => { e.preventDefault(); addTask(inputEl.value); };
+  formEl.addEventListener('submit', submitTask);
+  // 預覽框可能封鎖表單送出，但新增待辦只需更新頁面。
+  formEl.querySelector('button[type="submit"]').addEventListener('click', submitTask);
   inputEl.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    // 中文輸入法選字用的 Enter 不會新增待辦。
+    if (!e.isComposing && e.keyCode !== 229) addTask(inputEl.value);
   });
 
   // 直書時清單往左延伸，讓滑鼠滾輪也能捲。
