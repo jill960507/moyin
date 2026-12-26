@@ -103,7 +103,7 @@ async function main(){
     const glVisible = mode === 'renderers' || usesGL(path);
     glCanvas.hidden = !glVisible;
     $('right').style.visibility = glVisible ? 'hidden' : 'visible';
-    $('left-title').textContent = { current: '現行版', natural: 'JS 原型', motion: 'JS 原型', optimized: '原 Canvas 2D' }[mode] ?? 'Canvas 2D';
+    $('left-title').textContent = { current: '舊版網頁', natural: 'JS 原型', motion: 'JS 原型', optimized: '原 Canvas 2D' }[mode] ?? 'Canvas 2D';
     $('right-title').textContent = rendererLabels[path] ?? (glVisible ? 'WebGL2' :
       ({ current: '線香原型', natural: 'Rust 自然飄升', motion: 'Rust 吸入與釋放' }[mode] ?? 'Canvas 2D'));
     $('manual').hidden = mode !== 'motion' && !optimized;

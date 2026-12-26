@@ -1,5 +1,5 @@
-// 效能頁：原版和 Rust 版在同樣的畫面大小、同樣的縷數下比較。
-// 原版每縷各做模糊，Rust 版改用共用的小圖暈染，所以縷數的差距主要來自畫法。
+// 效能頁：原版和改用線香前的網頁版在同樣的畫面大小、同樣的縷數下比較。
+// 原版每縷各做模糊，舊版網頁改用共用的小圖暈染，所以縷數的差距主要來自畫法。
 // 原版的程式碼由 scripts/extract-original.js 直接從原版 HTML 取出。
 
 import init, { InkWorld, strandFields } from '../pkg/ink_web.js';
@@ -113,7 +113,7 @@ $('run').addEventListener('click', async () => {
   const progress = text => { $('progress').textContent = text; };
   try {
     const screen = setup(), limits = {}, compute = {};
-    for (const [key, name] of [['original', '原版 JS'], ['wasm', 'Rust wasm']]){
+    for (const [key, name] of [['original', '原版 JS'], ['wasm', '舊版網頁']]){
       progress(`${name}：測量運算時間`); await pause();
       compute[key] = computeTime(versions[key], screen);
       limits[key] = await findLimit(versions[key], screen, count => progress(`${name}：測試 ${count} 縷`));
@@ -128,7 +128,7 @@ $('run').addEventListener('click', async () => {
       return tr;
     }));
     $('device').textContent = device();
-    summary = [...rows.map(([label, a, b]) => `${label}：原版 JS ${a}，Rust wasm ${b}`), device()].join('\n');
+    summary = [...rows.map(([label, a, b]) => `${label}：原版 JS ${a}，舊版網頁 ${b}`), device()].join('\n');
     $('result').hidden = false; $('copy').hidden = false;
     progress('完成。60fps 的一格是 16.7 毫秒，扣掉運算，剩下的時間要用來畫圖。');
   } catch (err){

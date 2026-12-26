@@ -39,7 +39,7 @@ P3：桌面版 `ink-desktop` 可以執行了，和網頁版用同一個墨煙核
 | 位置 | 內容 |
 | --- | --- |
 | `docs/index.html`、`docs/style.css`、`docs/js/` | 手寫的畫面和操作 |
-| `docs/perf.html` | 效能頁，比較原版和 Rust 版各撐得住幾縷墨煙 |
+| `docs/perf.html` | 效能頁，保留原版和舊版網頁的畫法基準，附線香墨煙對照 |
 | `docs/pkg/` | 由 `scripts/build-web.sh` 產生，不要手動修改 |
 
 改了 `ink-core`、`scroll-types` 或 `ink-web` 之後要重新建置：

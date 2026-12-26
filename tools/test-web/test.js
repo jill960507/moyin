@@ -23,6 +23,7 @@ const text = (page, id) => page.textContent(`#${id}`);
 const waitText = (page, id, value) =>
   page.waitForFunction(([id, value]) => document.getElementById(id).textContent === value, [id, value]);
 const press = async page => { await page.mouse.move(200, 200); await page.mouse.down(); };
+const pauseClock = async page => page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 5000)));
 
 /** 新增 `count` 件待辦：功課 1、功課 2…… */
 async function addTodos(page, count) {
@@ -166,9 +167,11 @@ const WEB_ONLY_TESTS = {
     await page.touchscreen.tap(box.x + box.width - 3, box.y + box.height / 2);
     assert.equal(await text(page, 'paceText'), '每 0.5 秒一縷');
     // 原本的速度 5 秒只會多 2 縷。
+    await pauseClock(page);
     const before = Number(await text(page, 'nThought'));
-    await page.waitForFunction(n => Number(document.getElementById('nThought').textContent) >= n,
-      before + 5, { timeout: 5000 });
+    await page.clock.runFor(4000);
+    assert.ok(Number(await text(page, 'nThought')) >= before + 5);
+    await page.clock.resume();
     await page.reload();
     assert.equal(await page.inputValue('#pace'), '8');
     await page.waitForFunction(() => document.getElementById('paceText').textContent === '每 0.5 秒一縷');
@@ -203,7 +206,7 @@ async function drawnPerSecond(page, seconds) {
 /** 閒置 20 秒後變慢、墨煙變少，一操作就恢復。 */
 WEB_ONLY_TESTS.閒置時省電而且一操作就恢復 = async page => {
   const count = async id => Number(await text(page, id));
-  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 5000)));
+  await pauseClock(page);
   await page.focus('#pace');
   await page.keyboard.press('End');
   await page.clock.runFor(17000);
@@ -565,11 +568,11 @@ async function testIncenseReplay(browser, base) {
   const { base } = server;
   const browser = await chromium.launch();
   let failed = 0;
+  const clockTests = ['滑桿可以調整墨煙生成速度而且會記住', '閒置時省電而且一操作就恢復'];
   const run = async (version, name, test, options, initScript) => {
     let game;
     try {
-      const installClock = test === WEB_ONLY_TESTS.閒置時省電而且一操作就恢復;
-      game = await open(browser, base + PAGES[version].file, options, initScript, installClock);
+      game = await open(browser, base + PAGES[version].file, options, initScript, clockTests.includes(name));
       await test(game.page, PAGES[version]);
       assert.deepEqual(game.errors, []);
       console.log(`通過　${version}　${name}`);
@@ -588,12 +591,11 @@ async function testIncenseReplay(browser, base) {
       console.log(`失敗　暈染和原版接近\n${err.message}`);
     }
     // 一次只跑幾個，全部同時跑會讓電腦太忙，量時間的測試就不準。
-    const idleName = '閒置時省電而且一操作就恢復';
-    const webOnly = Object.entries(WEB_ONLY_TESTS).filter(([name]) => name !== idleName);
+    const webOnly = Object.entries(WEB_ONLY_TESTS).filter(([name]) => !clockTests.includes(name));
     while (webOnly.length)
       await Promise.all(webOnly.splice(0, 3).map(([name, test]) =>
         run('網頁版', name, test, SHORT_PHONE, delayLayoutOnResize)));
-    await run('網頁版', idleName, WEB_ONLY_TESTS[idleName], SHORT_PHONE, delayLayoutOnResize);
+    for (const name of clockTests) await run('網頁版', name, WEB_ONLY_TESTS[name], SHORT_PHONE, delayLayoutOnResize);
     for (const [name, test] of Object.entries(TESTS)) {
       // 原版和網頁版同時跑，省一半時間。
       const options = name.startsWith('手機') ? PHONE : DESKTOP;
