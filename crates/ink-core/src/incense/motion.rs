@@ -224,11 +224,12 @@ impl PlumeMotion {
     }
 }
 
-/// 一般墨煙先從煙源取樣，受牽引後才保留逐段位置與速度。
+/// 一般墨煙隨氣流漂移，受牽引後才保留逐段位置與速度。
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct LivePlume {
     source: IncenseSource,
     plume: IncensePlume,
+    velocity: Node,
     motion: Option<PlumeMotion>,
 }
 
@@ -246,18 +247,43 @@ impl LivePlume {
         Some(Self {
             source,
             plume,
+            velocity: Node { x: 0.0, y: 0.0 },
             motion: None,
         })
+    }
+
+    fn float(&mut self, time: f64, dt: f64) {
+        let Node { x, y } = self.plume.source;
+        let phase = self.source.phase;
+        // 鄰近煙縷共享兩股緩慢變向的氣流，個別相位只加少量擾動。
+        let air_x = 25.0 * (y * 0.012 + time * 0.43).sin()
+            + 12.0 * (x * 0.008 - time * 0.31).cos()
+            + 5.0 * (time * 0.67 + phase).sin()
+            + 56.0 * (smooth((166.0 - x) / 100.0) - smooth((x - 526.0) / 100.0));
+        let air_y = 19.0 * (x * 0.012 - time * 0.36).cos()
+            + 10.0 * (y * 0.009 + time * 0.28).sin()
+            + 4.0 * (time * 0.53 + phase).sin()
+            - 4.0
+            + 46.0 * (smooth((247.0 - y) / 128.0) - smooth((y - 479.0) / 105.0));
+        let follow = 1.0 - (-dt * 2.2).exp();
+        self.velocity.x += (air_x - self.velocity.x) * follow;
+        self.velocity.y += (air_y - self.velocity.y) * follow;
+        self.plume.source.x += self.velocity.x * dt;
+        self.plume.source.y += self.velocity.y * dt;
     }
 
     pub(crate) fn step(&mut self, time: f64, center: Node, dt: f64, held: bool) -> bool {
         if dt == 0.0 {
             return false;
         }
+        let before = self.plume;
+        self.float(time, dt);
         if held {
             let motion = self
                 .motion
-                .get_or_insert_with(|| PlumeMotion::new(self.source, self.plume, time - dt));
+                .get_or_insert_with(|| PlumeMotion::new(self.source, before, time - dt));
+            // pull 會依各段被拉動的程度，逐漸減少來自原曲線的位移。
+            motion.plume.source = self.plume.source;
             return motion.pull(center, dt);
         }
         if self
@@ -268,6 +294,7 @@ impl LivePlume {
             self.motion = None;
         }
         if let Some(motion) = &mut self.motion {
+            motion.plume.source = self.plume.source;
             motion.drift(time, dt);
         }
         false
@@ -417,6 +444,37 @@ impl IncenseScene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_plume_floats_and_keeps_moving_during_a_brief_press() {
+        let start = Node { x: 320.0, y: 420.0 };
+        let mut plume = LivePlume::new(start, 2.5, 24.0).unwrap();
+        let mut directions = [false; 4];
+        let mut farthest = 0.0_f64;
+        for frame in 1..=3600 {
+            let previous = plume.plume.source;
+            plume.step(frame as f64 * DT, CENTER, DT, false);
+            let at = plume.plume.source;
+            directions[0] |= at.x < previous.x - 0.1;
+            directions[1] |= at.x > previous.x + 0.1;
+            directions[2] |= at.y < previous.y - 0.1;
+            directions[3] |= at.y > previous.y + 0.1;
+            farthest = farthest.max((at.x - start.x).hypot(at.y - start.y));
+            assert!((0.0..640.0).contains(&at.x) && (100.0..600.0).contains(&at.y));
+        }
+        assert!(directions.into_iter().all(|moves| moves));
+        assert!(farthest > 60.0);
+
+        let mut points = Vec::new();
+        plume.step(3601.0 * DT, CENTER, DT, true);
+        plume.paint(3601.0 * DT, 1.0, &mut points);
+        let before = points[0].sample.position;
+        plume.step(3602.0 * DT, CENTER, DT, false);
+        plume.paint(3602.0 * DT, 1.0, &mut points);
+        let after = points[0].sample.position;
+        assert!(plume.motion.is_none());
+        assert!((before.x - after.x).hypot(before.y - after.y) < 2.0);
+    }
 
     const SOURCE: IncenseSource = IncenseSource {
         phase: 0.0,
