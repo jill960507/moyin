@@ -6,7 +6,8 @@ use macroquad::prelude::*;
 
 const INK: Color = Color::from_hex(0x1f2023);
 const STAMP_SPACING: f32 = 1.15;
-const STAMPS_PER_MESH: usize = 512;
+const REDUCED_STAMP_SPACING: f32 = 1.85;
+const STAMPS_PER_MESH: usize = 768;
 
 const VERTEX: &str = r#"#version 100
     attribute vec3 position;
@@ -65,6 +66,12 @@ impl IncensePainter {
                         BlendFactor::Value(BlendValue::SourceAlpha),
                         BlendFactor::OneMinusValue(BlendValue::SourceAlpha),
                     )),
+                    // 煙的顏色混入紙色，紙本身仍是不透明的。
+                    alpha_blend: Some(BlendState::new(
+                        Equation::Add,
+                        BlendFactor::Zero,
+                        BlendFactor::One,
+                    )),
                     ..Default::default()
                 },
                 uniforms: vec![
@@ -88,7 +95,7 @@ impl IncensePainter {
     }
 
     /// 筆刷和待辦化煙都用同樣的墨心留白。呼叫端畫完煙後會換回預設材質。
-    pub fn draw(&mut self, world: &World, display: Area) -> Vec2 {
+    pub fn draw(&mut self, world: &World, display: Area, reduced: bool) -> Vec2 {
         let (width, height) = display.size();
         let center = display.center();
         let radius = display.heart_radius() as f32;
@@ -109,8 +116,13 @@ impl IncensePainter {
         );
         gl_use_material(&self.material);
 
+        let spacing = if reduced {
+            REDUCED_STAMP_SPACING
+        } else {
+            STAMP_SPACING
+        };
         world.paint_incense(&mut self.points, |plume| {
-            paint_plume(plume, |position, radius, opacity| {
+            paint_plume(plume, spacing, |position, radius, opacity| {
                 let level = (opacity.clamp(0.0, 1.0) * 255.0) as usize;
                 if level == 0 {
                     return;
@@ -132,7 +144,7 @@ impl IncensePainter {
     }
 }
 
-fn paint_plume(points: &[IncensePaintPoint], mut draw: impl FnMut(Vec2, f32, f32)) {
+fn paint_plume(points: &[IncensePaintPoint], spacing: f32, mut draw: impl FnMut(Vec2, f32, f32)) {
     // 五層墨跡的濃淡和寬度沿用網頁 docs/js/incense-paint.js 的筆刷。
     for [last, current] in points.array_windows::<2>() {
         let sample = &current.sample;
@@ -143,7 +155,7 @@ fn paint_plume(points: &[IncensePaintPoint], mut draw: impl FnMut(Vec2, f32, f32
         if length <= 0.0 || sample.density <= 0.0 {
             continue;
         }
-        let count = (length / STAMP_SPACING).ceil() as usize;
+        let count = (length / spacing).ceil() as usize;
         let mass = sample.density as f32 * length.min(1.75) / count as f32;
         let side = travel.perp() / length;
         let (open, fold, gap, radius) = (
@@ -242,7 +254,7 @@ mod tests {
         };
         let mut batches = 0;
         world.paint_incense(&mut points, |plume| {
-            paint_plume(plume, |at, radius, alpha| {
+            paint_plume(plume, STAMP_SPACING, |at, radius, alpha| {
                 let level = (alpha.clamp(0.0, 1.0) * 255.0) as usize;
                 if level > 0 {
                     push_stamp(

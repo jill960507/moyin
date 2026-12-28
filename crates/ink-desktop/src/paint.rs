@@ -37,12 +37,18 @@ const CALM_SECONDS: f32 = 3.4;
 const CALM_AFTER: f64 = 0.9;
 
 const INPUT_FONT: f32 = 17.0;
+// 煙多時在低解析度的紙上混色。回到原解析度的門檻較低，避免反覆切換。
+const REDUCE_SMOKE_AT: usize = 18;
+const RESTORE_SMOKE_AT: usize = 14;
+const SMOKE_RESOLUTION: f32 = 0.375;
 
 /// 記住字型和需要跨格累積的動畫狀態。
 pub struct Painter {
     font: Font,
     incense: IncensePainter,
     soft_dot: Texture2D,
+    smoke_target: Option<RenderTarget>,
+    reduced_smoke: bool,
     /// 太極轉到幾度（弧度）。
     turn: f32,
     /// 長按進度環的濃淡。
@@ -59,6 +65,8 @@ impl Painter {
             font,
             incense: IncensePainter::new()?,
             soft_dot: soft_dot(),
+            smoke_target: None,
+            reduced_smoke: false,
             turn: 0.0,
             ring: 0.0,
             calm_left: 0.0,
@@ -87,12 +95,57 @@ impl Painter {
     ) {
         clear_background(PAPER);
         let display = crate::ink_area(layout);
-        let scale = self.incense.draw(world, display);
-        draw_todo_smoke(world, &self.soft_dot, scale);
-        gl_use_default_material();
+        self.draw_smoke(world, display);
         self.draw_heart(world, display, holding, dt);
         self.draw_title(world, layout);
         self.draw_scroll(desk, layout, mouse);
+    }
+
+    fn draw_smoke(&mut self, world: &World, display: Area) {
+        let count = world.strands().len();
+        self.reduced_smoke =
+            count >= REDUCE_SMOKE_AT || (self.reduced_smoke && count > RESTORE_SMOKE_AT);
+        let (width, height) = display.size();
+        let size = vec2(width as f32, height as f32);
+        let target = if self.reduced_smoke {
+            let scaled = (size * SMOKE_RESOLUTION).ceil().max(Vec2::ONE);
+            if self
+                .smoke_target
+                .as_ref()
+                .is_none_or(|target| target.texture.size() != scaled)
+            {
+                let target = render_target(scaled.x as u32, scaled.y as u32);
+                target.texture.set_filter(FilterMode::Linear);
+                self.smoke_target = Some(target);
+            }
+            self.smoke_target.as_ref()
+        } else {
+            None
+        };
+        if let Some(target) = target {
+            let mut camera = Camera2D::from_display_rect(Rect::new(0.0, 0.0, size.x, size.y));
+            camera.render_target = Some(target.clone());
+            set_camera(&camera);
+            clear_background(PAPER);
+        }
+
+        let scale = self.incense.draw(world, display, self.reduced_smoke);
+        draw_todo_smoke(world, &self.soft_dot, scale);
+        gl_use_default_material();
+        if let Some(target) = target {
+            set_default_camera();
+            draw_texture_ex(
+                &target.texture,
+                0.0,
+                0.0,
+                WHITE,
+                DrawTextureParams {
+                    dest_size: Some(size),
+                    flip_y: true,
+                    ..Default::default()
+                },
+            );
+        }
     }
 
     // ---- 文字 ----
