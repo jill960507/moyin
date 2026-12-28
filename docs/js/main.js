@@ -169,9 +169,10 @@ async function start(){
     const {ctx, W, H, DPR} = screen, t = world.time();
     ctx.setTransform(DPR,0,0,DPR,0,0);
     ctx.clearRect(0,0,W,H);
-    drawIncense(ctx, area, quality.scale, DPR);
+    const G = world.gravity();
+    drawIncense(ctx, area, quality.scale, DPR, R, G);
     drawHeart(ctx, {cx: area.cx, cy: area.cy, R, art, t, dt,
-                    G: world.gravity(), boost: world.boost(), holdTime, ringA, calmT});
+                    G, boost: world.boost(), holdTime, ringA, calmT});
 
     statusAcc += dt;
     if (statusAcc > 0.25){ statusAcc = 0; updateStatus(); if (layoutChanged()) relayout(); }
