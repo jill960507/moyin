@@ -11,7 +11,7 @@ mod world;
 pub use incense::{IncensePaintPoint, IncensePlume, IncenseSample, IncenseScene, IncenseSource};
 pub use strand::{Ink, Node, Strand};
 pub use tuning::{MAX_STRANDS, RESTING_STRANDS};
-pub use world::{Area, Edge, World};
+pub use world::{Area, Edge, INCENSE_HEIGHT, INCENSE_WIDTH, World};
 
 #[cfg(test)]
 mod tests;

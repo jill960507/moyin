@@ -8,6 +8,9 @@ use crate::strand::Surroundings;
 use crate::tuning::*;
 use crate::{Node, Strand};
 
+pub const INCENSE_WIDTH: f64 = 640.0;
+pub const INCENSE_HEIGHT: f64 = 600.0;
+
 /// 墨煙活動的範圍，左上角是 (0, 0)，單位是像素。
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Area {
@@ -50,6 +53,18 @@ impl Area {
 
     pub fn heart_radius(&self) -> f64 {
         self.heart_radius
+    }
+
+    /// 把顯示區的墨心換算到共用的線香煙場景，讓縮放視窗時保留已有的煙絲位置。
+    pub fn incense_scene(self) -> Self {
+        Self::new(
+            INCENSE_WIDTH,
+            INCENSE_HEIGHT,
+            Node {
+                x: self.center.x * INCENSE_WIDTH / self.width.max(1.0),
+                y: self.center.y * INCENSE_HEIGHT / self.height.max(1.0),
+            },
+        )
     }
 }
 

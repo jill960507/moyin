@@ -2,10 +2,11 @@
 
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use ink_core::World;
+use ink_core::{Area, World};
 use macroquad::prelude::*;
 
 use crate::desk::Desk;
+use crate::incense_paint::IncensePainter;
 use crate::layout::{CHECK_WIDTH, DELETE_WIDTH, LINE_HEIGHT, Layout, ROW_FONT, Row};
 use crate::ribbon::{self, Point};
 use crate::{HOLD_CLEAR, store::TodoStore};
@@ -40,6 +41,7 @@ const INPUT_FONT: f32 = 17.0;
 /// 記住字型和需要跨格累積的動畫狀態。
 pub struct Painter {
     font: Font,
+    incense: IncensePainter,
     soft_dot: Texture2D,
     /// 太極轉到幾度（弧度）。
     turn: f32,
@@ -52,16 +54,17 @@ pub struct Painter {
 }
 
 impl Painter {
-    pub fn new(font: Font) -> Self {
-        Self {
+    pub fn new(font: Font) -> Result<Self, macroquad::Error> {
+        Ok(Self {
             font,
+            incense: IncensePainter::new()?,
             soft_dot: soft_dot(),
             turn: 0.0,
             ring: 0.0,
             calm_left: 0.0,
             calm_shown: false,
             caret: Vec2::ZERO,
-        }
+        })
     }
 
     pub fn char_width(&self, c: char, size: f32) -> f32 {
@@ -83,8 +86,11 @@ impl Painter {
         dt: f32,
     ) {
         clear_background(PAPER);
-        draw_smoke(world, &self.soft_dot);
-        self.draw_heart(world, holding, dt);
+        let display = crate::ink_area(layout);
+        let scale = self.incense.draw(world, display);
+        draw_todo_smoke(world, &self.soft_dot, scale);
+        gl_use_default_material();
+        self.draw_heart(world, display, holding, dt);
         self.draw_title(world, layout);
         self.draw_scroll(desk, layout, mouse);
     }
@@ -137,8 +143,7 @@ impl Painter {
     }
 
     /// 太極墨心、圓相、長按進度和提示文字，動作照網頁版的 `docs/js/heart.js`。
-    fn draw_heart(&mut self, world: &World, holding: bool, dt: f32) {
-        let area = world.area();
+    fn draw_heart(&mut self, world: &World, area: Area, holding: bool, dt: f32) {
         let center = vec2(area.center().x as f32, area.center().y as f32);
         let base = area.heart_radius() as f32;
         let gravity = world.gravity() as f32;
@@ -359,11 +364,12 @@ fn rule(x: f32, y: f32, width: f32) {
     draw_line(x, y, x + width, y, 1.0, FADED_INK.with_alpha(0.25));
 }
 
-/// 先畫完所有暈染再畫濃墨芯。同一種畫法排在一起，顯示卡不用一直切換。
-fn draw_smoke(world: &World, soft_dot: &Texture2D) {
+/// 待辦化煙延用棕墨暈染，從卷軸邊緣進入。
+fn draw_todo_smoke(world: &World, soft_dot: &Texture2D, scale: Vec2) {
     let smokes: Vec<_> = world
         .strands()
         .iter()
+        .filter(|strand| strand.is_from_todo())
         .filter_map(|strand| {
             let ink = strand.ink();
             let color = Color::from_rgba(ink.0, ink.1, ink.2, 255);
@@ -373,15 +379,15 @@ fn draw_smoke(world: &World, soft_dot: &Texture2D) {
     for (points, color) in &smokes {
         for stamp in ribbon::stamps(points, STAMP_SPACING) {
             for [width, alpha] in SMOKE_WASHES {
-                let size = stamp.width * width;
-                let corner = stamp.at - size / 2.0;
+                let size = stamp.width * width * scale;
+                let corner = stamp.at * scale - size / 2.0;
                 draw_texture_ex(
                     soft_dot,
                     corner.x,
                     corner.y,
                     color.with_alpha(stamp.alpha * alpha),
                     DrawTextureParams {
-                        dest_size: Some(Vec2::splat(size)),
+                        dest_size: Some(size),
                         ..Default::default()
                     },
                 );
@@ -390,7 +396,12 @@ fn draw_smoke(world: &World, soft_dot: &Texture2D) {
     }
     let [width, alpha] = SMOKE_CORE;
     for (points, color) in &smokes {
-        draw_mesh(&ribbon::mesh(points, *color, width, alpha));
+        let mut mesh = ribbon::mesh(points, *color, width, alpha);
+        for vertex in &mut mesh.vertices {
+            vertex.position.x *= scale.x;
+            vertex.position.y *= scale.y;
+        }
+        draw_mesh(&mesh);
     }
 }
 
