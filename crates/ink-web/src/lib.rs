@@ -8,11 +8,14 @@ mod incense;
 mod ink_raster;
 mod scroll;
 
-use ink_core::{Area, Edge, Node, Strand, World};
+use incense::PaintBuffer;
+use ink_core::{Area, Edge, IncensePaintPoint, Node, Strand, World};
 use wasm_bindgen::prelude::*;
 
 /// 每縷墨煙在 `strands` 裡佔幾個數字，順序見 [`InkWorld::strands_ptr`]。
 const STRAND_FIELDS: usize = 9;
+const INCENSE_WIDTH: f64 = 640.0;
+const INCENSE_HEIGHT: f64 = 600.0;
 
 #[wasm_bindgen(js_name = strandFields)]
 pub fn strand_fields() -> usize {
@@ -23,8 +26,11 @@ pub fn strand_fields() -> usize {
 #[wasm_bindgen]
 pub struct InkWorld {
     world: World,
+    display: Area,
     strands: Vec<f32>,
     nodes: Vec<f32>,
+    incense_points: Vec<IncensePaintPoint>,
+    incense_paint: PaintBuffer,
 }
 
 #[wasm_bindgen]
@@ -32,13 +38,20 @@ impl InkWorld {
     /// 範圍的左上角是 (0, 0)，(`cx`, `cy`) 是墨心的位置。
     #[wasm_bindgen(constructor)]
     pub fn new(seed: u32, width: f64, height: f64, cx: f64, cy: f64) -> Self {
-        Self::wrap(World::new(seed.into(), area(width, height, cx, cy)))
+        let display = area(width, height, cx, cy);
+        Self::wrap(World::new(seed.into(), display), display)
+    }
+
+    /// 正式網頁的線香煙。場景座標與畫布大小分開，重新排版時不重建煙絲。
+    pub fn incense(seed: u32, width: f64, height: f64, cx: f64, cy: f64) -> Self {
+        let display = area(width, height, cx, cy);
+        Self::wrap(World::incense(seed.into(), incense_area(display)), display)
     }
 
     /// 給效能頁用：一開始就有 `count` 縷墨煙。
     pub fn crowded(seed: u32, width: f64, height: f64, cx: f64, cy: f64, count: usize) -> Self {
         let area = area(width, height, cx, cy);
-        Self::wrap(World::crowded(seed.into(), area, count))
+        Self::wrap(World::crowded(seed.into(), area, count), area)
     }
 
     /// 推進 `dt` 秒，並更新給 JavaScript 讀的資料。
@@ -70,18 +83,34 @@ impl InkWorld {
     }
 
     pub fn resize(&mut self, width: f64, height: f64, cx: f64, cy: f64) {
-        self.world.set_area(area(width, height, cx, cy));
+        self.display = area(width, height, cx, cy);
+        let scene = if self.world.uses_incense() {
+            incense_area(self.display)
+        } else {
+            self.display
+        };
+        self.world.set_area(scene);
     }
 
     /// 卷軸在右側時，把高度 `y` 的待辦化成墨煙。
     #[wasm_bindgen(js_name = releaseTodoFromRight)]
     pub fn release_todo_from_right(&mut self, y: f64) {
+        let y = if self.world.uses_incense() {
+            y * INCENSE_HEIGHT / self.display.size().1.max(1.0)
+        } else {
+            y
+        };
         self.world.release_todo(Edge::Right, y);
     }
 
     /// 卷軸在下方時，把橫向位置 `x` 的待辦化成墨煙。
     #[wasm_bindgen(js_name = releaseTodoFromBottom)]
     pub fn release_todo_from_bottom(&mut self, x: f64) {
+        let x = if self.world.uses_incense() {
+            x * INCENSE_WIDTH / self.display.size().0.max(1.0)
+        } else {
+            x
+        };
         self.world.release_todo(Edge::Bottom, x);
     }
 
@@ -106,6 +135,29 @@ impl InkWorld {
     #[wasm_bindgen(js_name = nodesLen)]
     pub fn nodes_len(&self) -> usize {
         self.nodes.len()
+    }
+
+    #[wasm_bindgen(js_name = collectIncense)]
+    pub fn collect_incense(&mut self) {
+        self.incense_paint.clear();
+        self.world.paint_incense(&mut self.incense_points, |plume| {
+            self.incense_paint.push(plume)
+        });
+    }
+
+    #[wasm_bindgen(js_name = pointPtr)]
+    pub fn point_ptr(&self) -> *const f64 {
+        self.incense_paint.points.as_ptr()
+    }
+
+    #[wasm_bindgen(js_name = lengthsPtr)]
+    pub fn lengths_ptr(&self) -> *const u32 {
+        self.incense_paint.lengths.as_ptr()
+    }
+
+    #[wasm_bindgen(js_name = plumeCount)]
+    pub fn plume_count(&self) -> usize {
+        self.incense_paint.lengths.len()
     }
 
     /// 畫面上所有的墨煙，包含待辦化成的。
@@ -142,17 +194,20 @@ impl InkWorld {
 
     #[wasm_bindgen(js_name = heartRadius)]
     pub fn heart_radius(&self) -> f64 {
-        self.world.area().heart_radius()
+        self.display.heart_radius()
     }
 }
 
 // 這裡的函式只給 Rust 用，所以不加 `#[wasm_bindgen]`。
 impl InkWorld {
-    fn wrap(world: World) -> Self {
+    fn wrap(world: World, display: Area) -> Self {
         let mut wrapped = Self {
             world,
+            display,
             strands: Vec::new(),
             nodes: Vec::new(),
+            incense_points: Vec::new(),
+            incense_paint: PaintBuffer::default(),
         };
         wrapped.export();
         wrapped
@@ -163,6 +218,9 @@ impl InkWorld {
         self.strands.clear();
         self.nodes.clear();
         for strand in self.world.strands() {
+            if self.world.uses_incense() && !strand.is_from_todo() {
+                continue;
+            }
             let first_node = self.nodes.len() / 2;
             self.strands.extend(strand_row(strand, first_node));
             for node in strand.nodes() {
@@ -189,6 +247,17 @@ fn strand_row(strand: &Strand, first_node: usize) -> [f32; STRAND_FIELDS] {
 
 fn area(width: f64, height: f64, cx: f64, cy: f64) -> Area {
     Area::new(width, height, Node { x: cx, y: cy })
+}
+
+fn incense_area(display: Area) -> Area {
+    let (width, height) = display.size();
+    let center = display.center();
+    area(
+        INCENSE_WIDTH,
+        INCENSE_HEIGHT,
+        center.x * INCENSE_WIDTH / width.max(1.0),
+        center.y * INCENSE_HEIGHT / height.max(1.0),
+    )
 }
 
 #[cfg(test)]

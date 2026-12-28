@@ -2,10 +2,10 @@ import initCurrent, {IncenseProfile, InkWorld, strandFields} from '../pkg/ink_we
 import {drawSmoke, strandReader} from '../js/smoke.js';
 import initReference, {InkWorld as RefWorld, strandFields as refFields} from './ink_web.js';
 import * as incense from './incense-reference.js';
-import {Sprites, drawCanvas, makeWebGL} from './sprites.js';
+import {Sprites, drawCanvas, makeWebGL} from '../js/sprites.js';
 import {rustMotion} from './incense-motion.js';
-import {canvasInkRaster} from './incense-raster.js';
-import {RasterResolution} from './raster-resolution.js';
+import {canvasInkRaster} from '../js/incense-raster.js';
+import {RasterResolution} from '../js/raster-resolution.js';
 
 const WIDTH = 640, HEIGHT = 600, HZ = 60, SEED = 82;
 const FRAME_MS = 1000 / HZ;
@@ -103,7 +103,7 @@ async function main(){
     const glVisible = mode === 'renderers' || usesGL(path);
     glCanvas.hidden = !glVisible;
     $('right').style.visibility = glVisible ? 'hidden' : 'visible';
-    $('left-title').textContent = { current: '現行版', natural: 'JS 原型', motion: 'JS 原型', optimized: '原 Canvas 2D' }[mode] ?? 'Canvas 2D';
+    $('left-title').textContent = { current: '舊版網頁', natural: 'JS 原型', motion: 'JS 原型', optimized: '原 Canvas 2D' }[mode] ?? 'Canvas 2D';
     $('right-title').textContent = rendererLabels[path] ?? (glVisible ? 'WebGL2' :
       ({ current: '線香原型', natural: 'Rust 自然飄升', motion: 'Rust 吸入與釋放' }[mode] ?? 'Canvas 2D'));
     $('manual').hidden = mode !== 'motion' && !optimized;

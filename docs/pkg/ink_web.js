@@ -198,6 +198,9 @@ export class InkWorld {
         const ret = wasm.inkworld_boost(this.__wbg_ptr);
         return ret;
     }
+    collectIncense() {
+        wasm.inkworld_collectIncense(this.__wbg_ptr);
+    }
     /**
      * 給效能頁用：一開始就有 `count` 縷墨煙。
      * @param {number} seed
@@ -227,6 +230,26 @@ export class InkWorld {
         return ret;
     }
     /**
+     * 正式網頁的線香煙。場景座標與畫布大小分開，重新排版時不重建煙絲。
+     * @param {number} seed
+     * @param {number} width
+     * @param {number} height
+     * @param {number} cx
+     * @param {number} cy
+     * @returns {InkWorld}
+     */
+    static incense(seed, width, height, cx, cy) {
+        const ret = wasm.inkworld_incense(seed, width, height, cx, cy);
+        return InkWorld.__wrap(ret);
+    }
+    /**
+     * @returns {number}
+     */
+    lengthsPtr() {
+        const ret = wasm.inkworld_lengthsPtr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
      * 範圍的左上角是 (0, 0)，(`cx`, `cy`) 是墨心的位置。
      * @param {number} seed
      * @param {number} width
@@ -253,6 +276,20 @@ export class InkWorld {
      */
     nodesPtr() {
         const ret = wasm.inkworld_nodesPtr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    plumeCount() {
+        const ret = wasm.inkworld_plumeCount(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    pointPtr() {
+        const ret = wasm.inkworld_pointPtr(this.__wbg_ptr);
         return ret >>> 0;
     }
     /**

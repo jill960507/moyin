@@ -11,7 +11,7 @@ ink.fillStyle=gradient;
 ink.fillRect(0,0,64,64);
 
 // 用同一把筆刷比較 JS 基準與 Rust 取樣。
-export function paintIncense(ctx, samples){
+export function paintIncense(ctx, samples, spacing = 1.15){
   let previous;
   for(const point of samples){
     const {x,y,spread,density,open,fold,radius,gap}=point;
@@ -20,7 +20,7 @@ export function paintIncense(ctx, samples){
     if(!last) continue;
     const dx=x-last.x,dy=y-last.y;
     const length=Math.hypot(dx,dy);
-    const steps=Math.ceil(length/1.15);
+    const steps=Math.ceil(length/spacing);
     const mass=density*Math.min(length,1.75)/steps;
     for(let j=0;j<steps;j++){
       const u=j/steps;
@@ -37,4 +37,26 @@ export function paintIncense(ctx, samples){
       if(open>0.01) stamp(gap*0.82,3.5+open*7,0.32*open);
     }
   }
+}
+
+function* paintPoints(values, start, length){
+  for(let i = start; i < start + length * 8; i += 8){
+    yield {
+      x: values[i], y: values[i+1], density: values[i+2], radius: values[i+3],
+      open: values[i+4], fold: values[i+5], gap: values[i+6], spread: values[i+7],
+    };
+  }
+}
+
+export function drawIncensePoints(ctx, memory, ink, spacing){
+  const sizes = new Uint32Array(memory.buffer, ink.lengthsPtr(), ink.plumeCount());
+  const length = sizes.reduce((sum, size) => sum + size * 8, 0);
+  const values = new Float64Array(memory.buffer, ink.pointPtr(), length);
+  ctx.save();
+  let offset = 0;
+  for(const size of sizes){
+    paintIncense(ctx, paintPoints(values, offset, size), spacing);
+    offset += size * 8;
+  }
+  ctx.restore();
 }

@@ -23,6 +23,7 @@ const text = (page, id) => page.textContent(`#${id}`);
 const waitText = (page, id, value) =>
   page.waitForFunction(([id, value]) => document.getElementById(id).textContent === value, [id, value]);
 const press = async page => { await page.mouse.move(200, 200); await page.mouse.down(); };
+const pauseClock = async page => page.clock.pauseAt(new Date(await page.evaluate(() => Date.now() + 5000)));
 
 /** 新增 `count` 件待辦：功課 1、功課 2…… */
 async function addTodos(page, count) {
@@ -102,12 +103,63 @@ const heartPixels = page => page.evaluate(() => {
   const cx = canvas.clientWidth / 2, cy = (top - 6) * 0.54;
   const { data } = canvas.getContext('2d').getImageData((cx - 30) * k, (cy - 30) * k, 60 * k, 60 * k);
   let dark = 0;
-  for (let i = 0; i < data.length; i += 4) if (data[i] < 60) dark++;
+  for (let i = 0; i < data.length; i += 4) if (data[i] < 60 && data[i+3] > 180) dark++;
   return dark / (data.length / 4);
 });
 
 /** 只測網頁版：手機版面的問題，以及原版沒有的功能。 */
 const WEB_ONLY_TESTS = {
+  async 預覽限制表單時仍能落筆和用Enter新增待辦(page) {
+    const preview = new URL('sandbox-preview.html', page.url()).href;
+    await page.route(preview, route => route.fulfill({
+      contentType: 'text/html',
+      body: '<iframe title="試玩" sandbox="allow-scripts allow-same-origin" src="index.html" style="width:100%;height:90vh;border:0"></iframe>',
+    }));
+    await page.goto(preview);
+    const app = page.frameLocator('iframe');
+    const input = app.getByRole('textbox', {name: '新增待辦事項'});
+    const button = app.getByRole('button', {name: '落筆，新增待辦事項'});
+    await app.locator('li.task').first().waitFor();
+    await input.fill('滑鼠落筆測試');
+    await button.click();
+    assert.equal(await app.getByText('滑鼠落筆測試', {exact:true}).count(), 1);
+
+    await input.fill('鍵盤落筆測試');
+    await input.dispatchEvent('keydown', {key:'Enter', isComposing:true, bubbles:true, cancelable:true});
+    assert.equal(await app.getByText('鍵盤落筆測試', {exact:true}).count(), 0);
+    await input.press('Enter');
+    assert.equal(await app.getByText('鍵盤落筆測試', {exact:true}).count(), 1);
+    await page.reload();
+    await app.getByText('鍵盤落筆測試', {exact:true}).waitFor();
+    assert.equal(await app.getByText('滑鼠落筆測試', {exact:true}).count(), 1);
+    assert.equal(await app.getByText('鍵盤落筆測試', {exact:true}).count(), 1);
+  },
+  async 切到背景時停止繪圖並在回來時恢復(page) {
+    await page.waitForFunction(() => {
+      const layer = document.querySelector('#incense');
+      if (layer.hidden) return false;
+      const {data} = layer.getContext('2d').getImageData(0, 0, layer.width, layer.height);
+      return data.some((alpha, i) => i % 4 === 3 && alpha > 12);
+    });
+    const drawn = await page.evaluate(async () => {
+      const html = document.querySelector('#ink');
+      const ctx = html.getContext('2d');
+      const drawImage = ctx.drawImage.bind(ctx);
+      let frames = 0;
+      ctx.drawImage = (...args) => { frames++; return drawImage(...args); };
+      const visibility = async hidden => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+        document.dispatchEvent(new Event('visibilitychange'));
+        frames = 0;
+        for(let i = 0; i < 5; i++) await new Promise(requestAnimationFrame);
+        return frames;
+      };
+      try { return [await visibility(true), await visibility(false)]; }
+      finally { delete document.hidden; delete ctx.drawImage; }
+    });
+    assert.equal(drawn[0], 0, '背景不應重繪');
+    assert.ok(drawn[1] > 0, '回到頁面後應恢復繪圖');
+  },
   async 矮的手機畫面看得到墨心和至少三件待辦(page, { defaults }) {
     await addTodos(page, 3 - defaults);
     await page.waitForTimeout(2300);   // 等卷軸展開
@@ -126,6 +178,12 @@ const WEB_ONLY_TESTS = {
     await page.setViewportSize({ width: 375, height: 593 });
     await page.waitForTimeout(800);
     assert.ok(await heartPixels(page) > 0.2, '看不到墨心');
+    await page.setViewportSize({ width: 844, height: 390 });
+    await page.waitForFunction(() => {
+      const layer = document.querySelector('#incense');
+      return layer.clientHeight === innerHeight &&
+        layer.clientWidth === document.querySelector('#scroll').offsetLeft - 12;
+    });
   },
   async 滑桿可以調整墨煙生成速度而且會記住(page) {
     assert.equal(await text(page, 'paceText'), '每 2.5 秒一縷');
@@ -134,9 +192,11 @@ const WEB_ONLY_TESTS = {
     await page.touchscreen.tap(box.x + box.width - 3, box.y + box.height / 2);
     assert.equal(await text(page, 'paceText'), '每 0.5 秒一縷');
     // 原本的速度 5 秒只會多 2 縷。
+    await pauseClock(page);
     const before = Number(await text(page, 'nThought'));
-    await page.waitForFunction(n => Number(document.getElementById('nThought').textContent) >= n,
-      before + 5, { timeout: 5000 });
+    await page.clock.runFor(4000);
+    assert.ok(Number(await text(page, 'nThought')) >= before + 5);
+    await page.clock.resume();
     await page.reload();
     assert.equal(await page.inputValue('#pace'), '8');
     await page.waitForFunction(() => document.getElementById('paceText').textContent === '每 0.5 秒一縷');
@@ -150,33 +210,35 @@ const WEB_ONLY_TESTS = {
   },
 };
 
-/** 數 `seconds` 秒內畫了幾格，換算成每秒幾格。同一次螢幕更新裡畫幾次都算一格。 */
-const drawnPerSecond = (page, seconds) => page.evaluate(async seconds => {
-  const proto = CanvasRenderingContext2D.prototype, original = proto.drawImage;
-  let drawn = false, frames = 0;
-  proto.drawImage = function (...args) {
-    if (this.canvas.id === 'ink') drawn = true;
-    return original.apply(this, args);
-  };
-  const start = performance.now();
-  while (performance.now() - start < seconds * 1000) {
-    await new Promise(requestAnimationFrame);
-    if (drawn) frames++;
-    drawn = false;
-  }
-  proto.drawImage = original;
-  return frames / seconds;
-}, seconds);
+/** 數虛擬時鐘每秒觸發幾格繪圖。同一次螢幕更新裡畫幾次都算一格。 */
+async function drawnPerSecond(page, seconds) {
+  await page.evaluate(() => {
+    const ctx = document.getElementById('ink').getContext('2d');
+    const draw = ctx.drawImage.bind(ctx);
+    let last, frames = 0;
+    ctx.drawImage = (...args) => {
+      const now = performance.now();
+      if (now !== last) frames++;
+      last = now;
+      return draw(...args);
+    };
+    window.finishDrawCount = () => { delete ctx.drawImage; return frames; };
+  });
+  await page.clock.runFor(seconds * 1000);
+  return await page.evaluate(() => window.finishDrawCount()) / seconds;
+}
 
 /** 閒置 20 秒後變慢、墨煙變少，一操作就恢復。 */
 WEB_ONLY_TESTS.閒置時省電而且一操作就恢復 = async page => {
   const count = async id => Number(await text(page, id));
+  await pauseClock(page);
   await page.focus('#pace');
   await page.keyboard.press('End');
-  await page.waitForTimeout(17000);
+  await page.clock.runFor(17000);
   const crowded = await count('nThought');
   assert.ok(crowded >= 30, `還沒閒置就只有 ${crowded} 縷`);
-  await page.waitForFunction(() => Number(document.getElementById('nThought').textContent) <= 33);
+  await page.clock.runFor(19000);
+  assert.ok(await count('nThought') <= 33, '閒置後墨煙應逐漸減少');
   const resting = await drawnPerSecond(page, 2);
   assert.ok(resting > 20 && resting < 32, `閒置時每秒 ${resting} 格`);
   assert.equal(await count('nAbsorbed'), 0);
@@ -283,10 +345,11 @@ function delayLayoutOnResize() {
   window.addEventListener('resize', () => setTimeout(() => { stale = false; }), true);
 }
 
-async function open(browser, url, options, initScript) {
+async function open(browser, url, options, initScript, installClock = false) {
   const context = await browser.newContext(options);
   if (initScript) await context.addInitScript(initScript);
   const page = await context.newPage();
+  if (installClock) await page.clock.install();
   page.setDefaultTimeout(30000);
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
@@ -399,7 +462,7 @@ async function testIncenseReplay(browser, base) {
       const { strandReader } = await import('../js/smoke.js');
       const { drawIncense, resetIncense } = await import('./incense-reference.js?comparison');
       const { rustPaintSamples } = await import('./incense.js');
-      const { Sprites } = await import('./sprites.js');
+      const { Sprites } = await import('../js/sprites.js');
       const [current, frozen] = await Promise.all([init(), initFrozen()]);
       const world = InkWorld.crowded(82, 640, 600, 320, 300, 7);
       const read = strandReader(frozen.memory, world, strandFields());
@@ -446,7 +509,7 @@ async function testIncenseReplay(browser, base) {
       const { strandReader } = await import('../js/smoke.js');
       const prototype = await import('./incense-reference.js?motion-comparison');
       const { rustMotion } = await import('./incense-motion.js');
-      const { Sprites } = await import('./sprites.js');
+      const { Sprites } = await import('../js/sprites.js');
       const [current, frozen] = await Promise.all([init(), initFrozen()]);
       const world = InkWorld.crowded(82, 640, 600, 320, 300, 7);
       const read = strandReader(frozen.memory, world, strandFields());
@@ -514,7 +577,7 @@ async function testIncenseReplay(browser, base) {
       return canvas.width === 320 && data.some((alpha, i) => i % 4 === 3 && alpha > 20);
     }), '暫停時切換解析度也應該保留可見的煙');
     assert.equal(await page.evaluate(async () => {
-      const { RasterResolution } = await import('./raster-resolution.js');
+      const { RasterResolution } = await import('../js/raster-resolution.js');
       const resolution = new RasterResolution();
       for (let i = 0; i < 16; i++) resolution.observe(40);
       if (resolution.scale !== 0.5) return resolution.scale;
@@ -530,10 +593,11 @@ async function testIncenseReplay(browser, base) {
   const { base } = server;
   const browser = await chromium.launch();
   let failed = 0;
+  const clockTests = ['滑桿可以調整墨煙生成速度而且會記住', '閒置時省電而且一操作就恢復'];
   const run = async (version, name, test, options, initScript) => {
     let game;
     try {
-      game = await open(browser, base + PAGES[version].file, options, initScript);
+      game = await open(browser, base + PAGES[version].file, options, initScript, clockTests.includes(name));
       await test(game.page, PAGES[version]);
       assert.deepEqual(game.errors, []);
       console.log(`通過　${version}　${name}`);
@@ -552,10 +616,11 @@ async function testIncenseReplay(browser, base) {
       console.log(`失敗　暈染和原版接近\n${err.message}`);
     }
     // 一次只跑幾個，全部同時跑會讓電腦太忙，量時間的測試就不準。
-    const webOnly = Object.entries(WEB_ONLY_TESTS);
+    const webOnly = Object.entries(WEB_ONLY_TESTS).filter(([name]) => !clockTests.includes(name));
     while (webOnly.length)
       await Promise.all(webOnly.splice(0, 3).map(([name, test]) =>
         run('網頁版', name, test, SHORT_PHONE, delayLayoutOnResize)));
+    for (const name of clockTests) await run('網頁版', name, WEB_ONLY_TESTS[name], SHORT_PHONE, delayLayoutOnResize);
     for (const [name, test] of Object.entries(TESTS)) {
       // 原版和網頁版同時跑，省一半時間。
       const options = name.startsWith('手機') ? PHONE : DESKTOP;

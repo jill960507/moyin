@@ -3,16 +3,36 @@
 
 mod motion;
 
+pub(crate) use motion::LivePlume;
 pub use motion::{IncensePaintPoint, IncenseScene, IncenseSource};
 
 use crate::Node;
 
 /// 一縷煙在自然飄升時的形狀參數。長度、速度單位為像素與像素／秒。
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IncensePlume {
     source: Node,
     phase: f64,
     height: f64,
     speed: f64,
+    sample_gap: f64,
+    brush_scale: f64,
+    orientation: Option<FloatingShape>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct FloatingShape {
+    axis: Node,
+    bend: f64,
+}
+
+impl FloatingShape {
+    fn rotate(self, x: f64, y: f64) -> Node {
+        Node {
+            x: -self.axis.y * x - self.axis.x * y,
+            y: self.axis.x * x - self.axis.y * y,
+        }
+    }
 }
 
 /// 煙絲取樣。濃度是局部值，繪製時還可乘上整縷煙的可見度。
@@ -47,13 +67,16 @@ impl IncensePlume {
             height: (172.0 + 0.96 * width + 31.0 * (phase * 3.0).sin())
                 * (trail_nodes.min(40) as f64 / 40.0),
             speed: 47.0 + 8.0 * phase.cos(),
+            sample_gap: 0.85,
+            brush_scale: 1.0,
+            orientation: None,
         })
     }
 
     /// 沿著煙絲逐點取樣，保留約 0.85 像素的垂直間隔。
     pub fn samples(&self, time: f64) -> impl Iterator<Item = IncenseSample> + '_ {
         let count = if time.abs() <= f64::MAX / 4.0 {
-            (self.height / 0.85).ceil() as usize + 1
+            (self.height / self.sample_gap).ceil() as usize + 1
         } else {
             0
         };
@@ -72,11 +95,15 @@ impl IncensePlume {
         let openness = smooth(opening);
         let wave = (birth * 1.19 + phase).sin() + 0.45 * (birth * 2.16 + 0.7 * phase).sin();
         let bend = birth * 2.54 + phase * 1.7;
-        let breeze = crosswind(self.source.x, birth);
+        let breeze = if self.orientation.is_some() {
+            (birth * 0.55 + phase * 1.31).sin()
+        } else {
+            crosswind(self.source.x, birth)
+        };
         let sway = 29.0 * wave + 16.0 * (birth * 0.68 + phase).sin();
         let (roll_y, roll_x) = bend.sin_cos();
         let roll = 7.0 + 9.0 * (0.73 * birth + phase).sin();
-        let position = Node {
+        let mut position = Node {
             x: self.source.x
                 + 7.0 * (birth * 0.29 + phase).sin()
                 + along * 24.0 * breeze
@@ -87,10 +114,23 @@ impl IncensePlume {
         // 對同一段煙求速度：出發時間不變，沿煙絲的比例隨著高度增加。
         let along_rate = self.speed / self.height;
         let open_rate = 6.0 * opening * (1.0 - opening) * along_rate / 0.61;
-        let velocity = Node {
+        let mut velocity = Node {
             x: along_rate * 24.0 * breeze + open_rate * (sway + roll * roll_x),
             y: -self.speed + open_rate * roll * roll_y,
         };
+        if let Some(shape) = self.orientation {
+            // 煙身以中段為支點。煙尾有額外彎曲，轉向時仍能舒展。
+            let offset = shape.rotate(
+                position.x - self.source.x + shape.bend * along * (along - 0.2),
+                position.y - self.source.y + self.height * 0.43,
+            );
+            position.x = self.source.x + offset.x;
+            position.y = self.source.y + offset.y;
+            velocity = shape.rotate(
+                velocity.x + shape.bend * (2.0 * along - 0.2) * along_rate,
+                velocity.y,
+            );
+        }
         let fold = (birth * 1.74 + phase + wave).sin();
         IncenseSample {
             position,
@@ -98,11 +138,15 @@ impl IncensePlume {
             age,
             density: (0.53 + 0.21 * openness)
                 * smooth(along / 0.16)
-                * (1.0 - smooth((along - 0.38) / 0.62)),
-            radius: 2.25 + 2.1 * along + openness * (8.0 + 4.5 * fold),
+                * (1.0 - smooth((along - 0.38) / 0.62))
+                * (1.0 + 0.45 * (self.brush_scale - 1.0)),
+            radius: (2.25 + 2.1 * along + openness * (8.0 + 4.5 * fold)) * self.brush_scale,
             openness,
             fold,
-            split_offset: openness * (13.0 + 6.0 * phase.cos()) * (bend * 0.68 + wave).sin(),
+            split_offset: openness
+                * (13.0 + 6.0 * phase.cos())
+                * (bend * 0.68 + wave).sin()
+                * self.brush_scale,
         }
     }
 }

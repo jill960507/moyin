@@ -1,6 +1,6 @@
 //! 自然飄升、受到墨心牽引、自由漂浮與收服。
 
-use super::{IncensePlume, IncenseSample, smooth};
+use super::{FloatingShape, IncensePlume, IncenseSample, smooth};
 use crate::Node;
 
 /// 同一時間在基準場景裡最多七縷，包含已離開煙源但尚未收服的煙。
@@ -17,7 +17,7 @@ const DT: f64 = 1.0 / 60.0;
 const CENTER: Node = Node { x: 320.0, y: 300.0 };
 
 /// 由煙霧世界提供的煙源資訊。在同一場景裡，每縷的 phase 是固定的識別值。
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct IncenseSource {
     pub phase: f64,
     pub width: f64,
@@ -39,6 +39,7 @@ pub struct IncensePaintPoint {
     pub spread: f64,
 }
 
+#[derive(Debug, Clone, PartialEq)]
 enum Motion {
     Pulling { seconds: f64, moved: bool },
     Drifting { seconds: f64 },
@@ -51,6 +52,7 @@ impl Motion {
     }
 }
 
+#[derive(Debug, Clone, PartialEq)]
 struct Parcel {
     shape: IncenseSample,
     position: Node,
@@ -61,6 +63,7 @@ struct Parcel {
     release_cross: f64,
 }
 
+#[derive(Debug, Clone, PartialEq)]
 struct PlumeMotion {
     source: IncenseSource,
     plume: IncensePlume,
@@ -96,17 +99,18 @@ impl PlumeMotion {
     }
 
     /// 回傳本步是否剛收服，讓世界只加一次。
-    fn pull(&mut self) -> bool {
+    fn pull(&mut self, center: Node, dt: f64) -> bool {
         let (seconds, moved) = match self.state {
-            Motion::Pulling { seconds, moved } => (seconds + DT, moved),
-            Motion::Drifting { .. } => (DT, true),
+            Motion::Pulling { seconds, moved } => (seconds + dt, moved),
+            Motion::Drifting { .. } => (dt, true),
             Motion::Absorbed => return false,
         };
-        self.clock += DT;
+        self.clock += dt;
         let count = self.parcels.len();
         let phase = self.source.phase;
         let response = 1.0 + 0.17 * (phase * 3.7).sin();
-        let follow = 1.0 - (-DT * 8.0).exp();
+        let follow = 1.0 - (-dt * 8.0).exp();
+        let narrow = (-dt * 2.0).exp();
         let mut moved = moved;
         for (i, (parcel, shape)) in self
             .parcels
@@ -115,8 +119,8 @@ impl PlumeMotion {
             .enumerate()
         {
             let along = i as f64 / (count - 1) as f64;
-            let dx = CENTER.x - parcel.position.x;
-            let dy = CENTER.y - parcel.position.y;
+            let dx = center.x - parcel.position.x;
+            let dy = center.y - parcel.position.y;
             let distance = dx.hypot(dy).max(1.0);
             let delay = distance / 820.0 + 0.09 * (1.0 + (phase + along * 3.0).sin());
             let reach = smooth((seconds - delay) / 0.39);
@@ -130,11 +134,11 @@ impl PlumeMotion {
             parcel.velocity.y += ((dy * speed + dx * swirl) * force - parcel.velocity.y) * follow;
             let free = 1.0 - reach * 0.85;
             parcel.position.x +=
-                parcel.velocity.x * DT + (shape.position.x - parcel.shape.position.x) * free;
+                parcel.velocity.x * dt + (shape.position.x - parcel.shape.position.x) * free;
             parcel.position.y +=
-                parcel.velocity.y * DT + (shape.position.y - parcel.shape.position.y) * free;
+                parcel.velocity.y * dt + (shape.position.y - parcel.shape.position.y) * free;
             parcel.shape = shape;
-            parcel.spread *= (-DT * 2.0).exp();
+            parcel.spread *= narrow;
             parcel.alpha = parcel
                 .alpha
                 .min(1.0 - reach * (1.0 - smooth((distance - 10.0) / 50.0)));
@@ -151,17 +155,17 @@ impl PlumeMotion {
         absorbed
     }
 
-    fn drift(&mut self, time: f64) {
+    fn drift(&mut self, center: Node, time: f64, dt: f64) {
         let phase = self.source.phase;
         let seconds = match self.state {
-            Motion::Drifting { seconds } => seconds + DT,
+            Motion::Drifting { seconds } => seconds + dt,
             Motion::Pulling { .. } => {
                 for parcel in &mut self.parcels {
                     let Node { x, y } = parcel.position;
                     parcel.release_phase = y * 0.033 + x * 0.012 + phase;
                     parcel.release_cross = x * 0.028 - y * 0.017 + phase * 0.37;
                 }
-                DT
+                dt
             }
             Motion::Absorbed => return,
         };
@@ -181,17 +185,25 @@ impl PlumeMotion {
         }
         let (x, y) = (x / weight, y / weight);
         // 靠近邊界時緩慢回流，讓放開的煙可以一直留在場景中。
-        let air_x = 12.0 * (time * 0.47 + phase).sin()
-            + 8.0 * (time * 0.27 + y * 0.012).cos()
-            + 23.0 * (smooth((135.0 - x) / 100.0) - smooth((x - 505.0) / 100.0));
-        let air_y = -12.0
-            + 7.0 * (time * 0.51 + phase).cos()
-            + 6.0 * (x * 0.019 + time * 0.38).sin()
-            + 30.0 * smooth((180.0 - y) / 110.0)
-            - 18.0 * smooth((y - 460.0) / 100.0);
+        let model_air = || Node {
+            x: 12.0 * (time * 0.47 + phase).sin()
+                + 8.0 * (time * 0.27 + y * 0.012).cos()
+                + 23.0 * (smooth((135.0 - x) / 100.0) - smooth((x - 505.0) / 100.0)),
+            y: -12.0
+                + 7.0 * (time * 0.51 + phase).cos()
+                + 6.0 * (x * 0.019 + time * 0.38).sin()
+                + 30.0 * smooth((180.0 - y) / 110.0)
+                - 18.0 * smooth((y - 460.0) / 100.0),
+        };
+        let air = if self.plume.orientation.is_some() {
+            let at = Node { x, y };
+            skirt_heart(floating_air(at, phase, time), at, center)
+        } else {
+            model_air()
+        };
         let free = smooth(seconds / 0.45);
-        let drag = (-DT / 0.085).exp();
-        self.clock += DT;
+        let drag = (-dt / 0.085).exp();
+        self.clock += dt;
         for (parcel, shape) in self.parcels.iter_mut().zip(self.plume.samples(self.clock)) {
             let sway = 16.0 * (parcel.release_phase + seconds * 1.12).cos()
                 + 7.0 * (parcel.release_cross - seconds * 0.79).sin();
@@ -199,12 +211,156 @@ impl PlumeMotion {
                 - 4.0 * (parcel.release_phase - seconds).cos();
             parcel.velocity.x *= drag;
             parcel.velocity.y *= drag;
-            parcel.position.x += DT * (parcel.velocity.x + free * (air_x + sway));
-            parcel.position.y += DT * (parcel.velocity.y + free * (air_y + curl));
+            parcel.position.x += dt * (parcel.velocity.x + free * (air.x + sway));
+            parcel.position.y += dt * (parcel.velocity.y + free * (air.y + curl));
             parcel.spread +=
-                (1.3 + 0.6 * (parcel.release_phase + seconds).sin() - parcel.spread) * DT * 2.1;
+                (1.3 + 0.6 * (parcel.release_phase + seconds).sin() - parcel.spread) * dt * 2.1;
             parcel.shape = shape;
         }
+    }
+
+    fn paint(&self, visibility: f64) -> impl Iterator<Item = IncensePaintPoint> + '_ {
+        self.parcels.iter().map(move |parcel| {
+            let mut sample = parcel.shape;
+            sample.position = parcel.position;
+            sample.density *= parcel.alpha * visibility;
+            IncensePaintPoint {
+                sample,
+                spread: parcel.spread,
+            }
+        })
+    }
+}
+
+/// 一般墨煙隨氣流漂移，受牽引後才保留逐段位置與速度。
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct LivePlume {
+    source: IncenseSource,
+    plume: IncensePlume,
+    velocity: Node,
+    motion: Option<PlumeMotion>,
+}
+
+impl LivePlume {
+    pub(crate) fn new(at: Node, phase: f64, width: f64) -> Option<Self> {
+        let source = IncenseSource {
+            phase,
+            width,
+            trail_nodes: 40,
+            visibility: 1.0,
+        };
+        let mut plume = source.plume(at)?;
+        // 正式場景可同時有 42 縷。筆刷會在取樣點之間補點。
+        plume.sample_gap = 1.5;
+        plume.brush_scale = 1.0 + 0.62 * smooth(((phase * 1.73).sin() - 0.25) / 0.75);
+        plume.orientation = Some(floating_shape(phase, 0.0));
+        Some(Self {
+            source,
+            plume,
+            velocity: Node { x: 0.0, y: 0.0 },
+            motion: None,
+        })
+    }
+
+    fn float(&mut self, time: f64, dt: f64, clear_heart: bool, center: Node) {
+        let phase = self.source.phase;
+        let at = self.plume.source;
+        let mut air = floating_air(at, phase, time);
+        if clear_heart {
+            air = skirt_heart(air, at, center);
+        }
+        let follow = 1.0 - (-dt * 2.2).exp();
+        self.velocity.x += (air.x - self.velocity.x) * follow;
+        self.velocity.y += (air.y - self.velocity.y) * follow;
+        self.plume.source.x += self.velocity.x * dt;
+        self.plume.source.y += self.velocity.y * dt;
+        self.plume.orientation = Some(floating_shape(phase, time));
+    }
+
+    pub(crate) fn step(&mut self, time: f64, center: Node, dt: f64, held: bool) -> bool {
+        if dt == 0.0 {
+            return false;
+        }
+        let before = self.plume;
+        self.float(time, dt, !held, center);
+        if held {
+            let motion = self
+                .motion
+                .get_or_insert_with(|| PlumeMotion::new(self.source, before, time - dt));
+            // pull 會依各段被拉動的程度，逐漸減少來自原曲線的位移。
+            motion.plume = self.plume;
+            return motion.pull(center, dt);
+        }
+        if self
+            .motion
+            .as_ref()
+            .is_some_and(|motion| matches!(motion.state, Motion::Pulling { moved: false, .. }))
+        {
+            self.motion = None;
+        }
+        if let Some(motion) = &mut self.motion {
+            motion.plume = self.plume;
+            motion.drift(center, time, dt);
+        }
+        false
+    }
+
+    pub(crate) fn paint(&self, time: f64, visibility: f64, points: &mut Vec<IncensePaintPoint>) {
+        points.clear();
+        if let Some(motion) = &self.motion {
+            points.extend(motion.paint(visibility));
+        } else {
+            points.extend(self.plume.samples(time).map(|mut sample| {
+                sample.density *= visibility;
+                IncensePaintPoint {
+                    sample,
+                    spread: 0.0,
+                }
+            }));
+        }
+    }
+}
+
+fn floating_heading(phase: f64, time: f64) -> (f64, f64) {
+    // 每縷有自己的初始方位、轉向速度與擺幅。
+    let turn = 0.24 * (phase * 0.79).sin();
+    let heading = phase * 2.4
+        + time * turn
+        + 1.1 * (time * (0.41 + 0.16 * phase.cos()) + phase * 1.63).sin()
+        + 0.32 * (time * 0.83 + phase * 0.91).sin();
+    heading.sin_cos()
+}
+
+fn floating_air(at: Node, phase: f64, time: f64) -> Node {
+    let (y, x) = floating_heading(phase, time);
+    let speed = 31.0 + 11.0 * (time * 0.66 + phase * 1.23).sin();
+    Node {
+        x: x * speed + 52.0 * (smooth((130.0 - at.x) / 102.0) - smooth((at.x - 510.0) / 102.0)),
+        y: y * speed + 52.0 * (smooth((135.0 - at.y) / 102.0) - smooth((at.y - 465.0) / 102.0)),
+    }
+}
+
+fn skirt_heart(air: Node, at: Node, center: Node) -> Node {
+    // 平時減慢朝墨心前進的速度，保留沿圓周的分量。
+    let x = at.x - center.x;
+    let y = at.y - center.y;
+    let distance = x.hypot(y);
+    let strength = smooth((149.0 - distance) / 90.0);
+    let nx = x / distance.max(1.0);
+    let ny = y / distance.max(1.0);
+    let inward = (air.x * nx + air.y * ny).min(0.0);
+    let push = strength * (34.0 - inward);
+    Node {
+        x: air.x + nx * push,
+        y: air.y + ny * push,
+    }
+}
+
+fn floating_shape(phase: f64, time: f64) -> FloatingShape {
+    let (y, x) = floating_heading(phase, time - 0.45);
+    FloatingShape {
+        axis: Node { x, y },
+        bend: 35.0 * (time * 0.47 + phase * 1.37).sin(),
     }
 }
 
@@ -277,14 +433,14 @@ impl IncenseScene {
                 }
             }
             for plume in &mut self.plumes {
-                self.absorbed += usize::from(plume.pull());
+                self.absorbed += usize::from(plume.pull(CENTER, DT));
             }
         } else {
             // 極短的點按還沒牽動任何一段煙，可以直接沿原本的途徑飄升。
             self.plumes
                 .retain(|plume| !matches!(plume.state, Motion::Pulling { moved: false, .. }));
             for plume in &mut self.plumes {
-                plume.drift(time);
+                plume.drift(CENTER, time, DT);
             }
         }
     }
@@ -327,15 +483,7 @@ impl IncenseScene {
             .filter(|plume| !plume.state.is_absorbed())
         {
             self.paint.clear();
-            self.paint.extend(plume.parcels.iter().map(|parcel| {
-                let mut sample = parcel.shape;
-                sample.position = parcel.position;
-                sample.density *= parcel.alpha * plume.source.visibility;
-                IncensePaintPoint {
-                    sample,
-                    spread: parcel.spread,
-                }
-            }));
+            self.paint.extend(plume.paint(plume.source.visibility));
             draw(&self.paint);
         }
     }
@@ -344,6 +492,78 @@ impl IncenseScene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nearby_live_plumes_can_have_opposing_shapes_and_velocities() {
+        let mut a = LivePlume::new(Node { x: 315.0, y: 452.0 }, 0.2, 24.0).unwrap();
+        let mut b = LivePlume::new(Node { x: 325.0, y: 452.0 }, 1.1, 24.0).unwrap();
+        for frame in 1..=24 {
+            let time = frame as f64 * DT;
+            a.step(time, CENTER, DT, false);
+            b.step(time, CENTER, DT, false);
+        }
+        assert!(a.velocity.x > 8.0 && a.velocity.y > 8.0);
+        assert!(b.velocity.x < -8.0 && b.velocity.y < -8.0);
+
+        let mut points = Vec::new();
+        let mut direction = |plume: &LivePlume| {
+            plume.paint(24.0 * DT, 1.0, &mut points);
+            let start = points[0].sample.position;
+            let middle = points[points.len() * 2 / 3].sample.position;
+            Node {
+                x: middle.x - start.x,
+                y: middle.y - start.y,
+            }
+        };
+        let a = direction(&a);
+        let b = direction(&b);
+        assert!(a.x > 25.0 && a.y > 25.0);
+        assert!(b.x < -25.0 && b.y < -25.0);
+    }
+
+    #[test]
+    fn smoke_near_the_heart_keeps_its_sideways_motion() {
+        let air = Node { x: -32.0, y: 18.0 };
+        let nearby = Node {
+            x: CENTER.x + 62.0,
+            y: CENTER.y,
+        };
+        let steered = skirt_heart(air, nearby, CENTER);
+        assert!(steered.x > 0.0);
+        assert_eq!(steered.y, air.y);
+        assert_eq!(skirt_heart(air, Node { x: 540.0, y: 300.0 }, CENTER), air);
+    }
+
+    #[test]
+    fn live_plume_floats_and_keeps_moving_during_a_brief_press() {
+        let start = Node { x: 320.0, y: 420.0 };
+        let mut plume = LivePlume::new(start, 2.5, 24.0).unwrap();
+        let mut directions = [false; 4];
+        let mut farthest = 0.0_f64;
+        for frame in 1..=3600 {
+            let previous = plume.plume.source;
+            plume.step(frame as f64 * DT, CENTER, DT, false);
+            let at = plume.plume.source;
+            directions[0] |= at.x < previous.x - 0.1;
+            directions[1] |= at.x > previous.x + 0.1;
+            directions[2] |= at.y < previous.y - 0.1;
+            directions[3] |= at.y > previous.y + 0.1;
+            farthest = farthest.max((at.x - start.x).hypot(at.y - start.y));
+            assert!((0.0..640.0).contains(&at.x) && (100.0..600.0).contains(&at.y));
+        }
+        assert!(directions.into_iter().all(|moves| moves));
+        assert!(farthest > 60.0);
+
+        let mut points = Vec::new();
+        plume.step(3601.0 * DT, CENTER, DT, true);
+        plume.paint(3601.0 * DT, 1.0, &mut points);
+        let before = points[0].sample.position;
+        plume.step(3602.0 * DT, CENTER, DT, false);
+        plume.paint(3602.0 * DT, 1.0, &mut points);
+        let after = points[0].sample.position;
+        assert!(plume.motion.is_none());
+        assert!((before.x - after.x).hypot(before.y - after.y) < 2.0);
+    }
 
     const SOURCE: IncenseSource = IncenseSource {
         phase: 0.0,
