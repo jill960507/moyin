@@ -247,6 +247,97 @@ WEB_ONLY_TESTS.閒置時省電而且一操作就恢復 = async page => {
   assert.ok(awake > resting * 1.4, `操作後每秒 ${awake} 格，閒置時 ${resting} 格`);
 };
 
+/** 測試環境只有軟體模擬的顯示卡，網頁平常會避開，這裡假裝它是真的。 */
+async function pretendRealGpu(page) {
+  await page.addInitScript(() => {
+    const getParameter = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function(name) {
+      const UNMASKED_RENDERER = 0x9246;
+      return name === UNMASKED_RENDERER ? '測試用顯示卡' : getParameter.call(this, name);
+    };
+  });
+  await page.reload();
+}
+
+/** `#incense` 現在用哪一種畫法，以及有沒有看得見的煙。要和繪圖在同一格讀，否則 WebGL 已清空。 */
+const incenseLayer = page => page.evaluate(() => new Promise(done => requestAnimationFrame(() => {
+  const layer = document.querySelector('#incense');
+  const copy = new OffscreenCanvas(layer.width, layer.height).getContext('2d');
+  copy.drawImage(layer, 0, 0);
+  const { data } = copy.getImageData(0, 0, layer.width, layer.height);
+  done({
+    kind: layer.getContext('webgl2') ? '顯示卡' : '處理器',
+    visible: !layer.hidden && data.some((alpha, i) => i % 4 === 3 && alpha > 12),
+  });
+})));
+
+async function waitForIncense(page, kind) {
+  let now;
+  for (let i = 0; i < 100; i++) {
+    now = await incenseLayer(page);
+    if (now.kind === kind && now.visible) return;
+    await page.waitForTimeout(50);
+  }
+  assert.fail(`應該看到${kind}畫的煙，實際是 ${JSON.stringify(now)}`);
+}
+
+WEB_ONLY_TESTS.沒有真的顯示卡時由處理器畫煙 = page => waitForIncense(page, '處理器');
+
+WEB_ONLY_TESTS.顯示卡中斷時換成處理器畫而且恢復後換回來 = async page => {
+  await pretendRealGpu(page);
+  await waitForIncense(page, '顯示卡');
+  await page.evaluate(() => {
+    window.gpu = document.querySelector('#incense').getContext('webgl2').getExtension('WEBGL_lose_context');
+    window.gpu.loseContext();
+  });
+  await waitForIncense(page, '處理器');
+  await page.evaluate(() => window.gpu.restoreContext());
+  await waitForIncense(page, '顯示卡');
+  assert.equal(await page.locator('#incense').count(), 1);
+};
+
+/** 同一個煙的狀態交給兩種畫法，飄動、長按、放開都要看起來一樣。 */
+WEB_ONLY_TESTS.顯示卡和處理器畫的煙接近 = async page => {
+  await pretendRealGpu(page);
+  const errors = await page.evaluate(async () => {
+    const { default: init, InkWorld } = await import('./pkg/ink_web.js');
+    const { createIncenseDisplay } = await import('./js/incense-display.js');
+    const { memory } = await init();
+    const area = { w: 960, h: 600, cx: 480, cy: 300 };
+    const world = InkWorld.incense(82, area.w, area.h, area.cx, area.cy);
+    const host = document.createElement('div');
+    const make = webgl => {
+      const canvas = document.createElement('canvas');
+      if (!webgl) canvas.getContext('2d');       // 先選 2D，就拿不到 WebGL
+      host.append(canvas);
+      return createIncenseDisplay(memory, world, canvas);
+    };
+    const paints = [make(true), make(false)];
+    const other = document.createElement('canvas').getContext('2d');
+    const opacity = canvas => {
+      const copy = new OffscreenCanvas(640, 600).getContext('2d');
+      copy.drawImage(canvas, 0, 0, 640, 600);
+      return copy.getImageData(0, 0, 640, 600).data;
+    };
+    world.setSpawnInterval(0.5);
+    const errors = {};
+    for (let i = 1; i <= 600; i++) {
+      world.setPressing(i > 400 && i <= 460);
+      world.step(1 / 60);
+      const name = { 400: '飄動', 440: '長按', 600: '放開' }[i];
+      if (!name) continue;
+      for (const paint of paints) paint(other, area, 1, 1, world.heartRadius(), world.gravity());
+      const [gpu, cpu] = [...host.children].map(opacity);
+      let mass = 0, delta = 0;
+      for (let k = 3; k < cpu.length; k += 4) { mass += cpu[k]; delta += Math.abs(cpu[k] - gpu[k]); }
+      errors[name] = mass > 0 ? delta / mass : Infinity;
+    }
+    if (!host.children[0].getContext('webgl2') || host.children[1].getContext('webgl2')) throw new Error('兩邊用了同一種畫法');
+    return errors;
+  });
+  for (const [name, error] of Object.entries(errors)) assert.ok(error < 0.25, `${name}時透明度誤差 ${error}`);
+};
+
 /** 墨心圖和題字是 brush.js 算出來的，確認有描上去，而且文字還讀得到。 */
 WEB_ONLY_TESTS.題字描成筆墨後文字還在 = async page => {
   await page.waitForSelector('.title h1.inked canvas');

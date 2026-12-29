@@ -117,6 +117,19 @@ self.nodes.clear();
 
 後來題字和太極換成水墨風格時也一樣，Rust 不用改。這就是核心不知道畫面長什麼樣子的好處。
 
+線香墨煙又往前一步：與其一格蓋幾萬個小墨點，不如先把連續幾個取樣點併成一段，再請顯示卡一次畫完。Rust 用 `windows(2)` 每次看相鄰的兩點，算出這一段有多少墨：
+
+出處：[ink-web/src/ribbon.rs](../../crates/ink-web/src/ribbon.rs) 的 `stamps_along`
+
+```rust
+for pair in points.windows(2) {
+    let (from, to) = (pair[0].sample.position, pair[1].sample.position);
+    // ……
+}
+```
+
+`windows(2)` 只是借來看，不會複製，也不用自己算 `i + 1`，所以不會讀過頭。
+
 寫任何程式都用得到這兩件事：
 
 - 覺得慢的時候，先量出慢在哪裡。

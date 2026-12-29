@@ -1,5 +1,5 @@
 // 橫截面的濃度平滑過渡，中心保留一條清楚的煙絲。
-const dab=document.createElement('canvas');
+export const dab=document.createElement('canvas');
 dab.width=dab.height=64;
 const ink=dab.getContext('2d');
 const gradient=ink.createRadialGradient(32,32,0,32,32,32);
@@ -11,6 +11,7 @@ ink.fillStyle=gradient;
 ink.fillRect(0,0,64,64);
 
 // 用同一把筆刷比較 JS 基準與 Rust 取樣。
+// 五種筆刷的偏移、大小和濃度，incense-ribbon.js 的著色器也有一份，要一起改。
 export function paintIncense(ctx, samples, spacing = 1.15){
   let previous;
   for(const point of samples){
