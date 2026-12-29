@@ -53,3 +53,7 @@ python stats.py
 ## [F WebGPU 軟體驗證](GPU/README.md)
 
 SwiftShader 上的 14 組煙層 RGBA 與 D 相同。42 縷的打包資料量升至原墨點資料的 4.19 倍，不採用此資料格式。實機效能仍待驗。
+
+## [#25 五版正式首頁路徑交叉驗收](home/RESULTS.md)
+
+[診斷頁單檔](../../docs/perf/audit.html) 在此實驗分支，未部署到 main。[重跑與欄位](home/README.md)。五版共 75 組前景、80 組消融、270 組相鄰讀回。保留 C 優先複測，暫不合併。

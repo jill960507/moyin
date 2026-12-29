@@ -25,6 +25,8 @@ def run(v,n,m,i,frames,sample=False):
 with sync_playwright() as pw:
  browser=pw.chromium.launch(headless=False,executable_path='/usr/bin/chromium',args=['--use-gl=angle','--use-angle=gl','--disable-background-timer-throttling','--no-sandbox','--ignore-gpu-blocklist'])
  for task in sys.argv[3:]:
+  if task=='dirty':
+   for n in [7,42,62]:run(refs[-1],n,'A',1,1800,True)
   if task=='smoke':
    for v in refs:run(v,62,'A',0,10)
   if task=='check':

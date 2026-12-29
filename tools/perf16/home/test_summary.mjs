@@ -1,0 +1,22 @@
+import {strict as assert} from 'node:assert';
+import fs from 'node:fs';
+import {compare,validate,summary} from './summary.js';
+function load(path){return JSON.parse(fs.readFileSync(path))}
+const main=load('verify/42-check-1-6f696c7.json');
+const d=load('verify/42-check-1-b737339.json');
+validate(d,false,1800);compare(main,d);
+const points=d.states[360][1];
+d.states[360][1]='changed';
+assert.throws(()=>compare(main,d),/states.*360/);
+d.states[360][1]=points;
+const index=d.checks.findIndex(row=>row[0]===720);
+d.checks[index][1]='changed';
+assert.throws(()=>compare(main,d),/checks.*720/);
+const run=load('compare/62-A-1-b737339.json');
+validate(run,true,90);
+assert.equal(summary(run).frames,90);
+run.rows[15][1]=0;
+assert.throws(()=>validate(run,true,90),/300/);
+run.rows.pop();
+assert.throws(()=>validate(run,true,90),/不完整/);
+console.log('OK: state digest, pixel digest, input schedule, truncated data');
