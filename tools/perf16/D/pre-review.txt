@@ -1,0 +1,12 @@
+通過　scripts/check.sh（59 秒，129 項通過）
+通過　tools/test-web/run.sh（342 秒，34 項通過）
+通過　tools/test-desktop/run.sh（36 秒，5 項通過）
+通過　tools/test-desktop/sync.sh（68 秒，7 項通過）
+全部通過，檢查的是 5b0b38e
+加上這些還沒提交的修改，送審前記得提交，內容沒再變就不用重跑：
+ M crates/ink-core/src/incense.rs
+ M crates/ink-core/src/incense/motion.rs
+ M crates/ink-core/src/tests.rs
+ M crates/ink-web/src/ink_raster.rs
+ M docs/pkg/ink_web_bg.wasm
+ M docs/pkg/source.sha256

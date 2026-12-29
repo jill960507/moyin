@@ -1,0 +1,5 @@
+通過　scripts/check.sh（43 秒，130 項通過）
+通過　tools/test-web/run.sh（322 秒，34 項通過）
+通過　tools/test-desktop/run.sh（25 秒，5 項通過）
+通過　tools/test-desktop/sync.sh（67 秒，7 項通過）
+全部通過，檢查的是 b737339
