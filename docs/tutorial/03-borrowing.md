@@ -65,11 +65,13 @@ for (i, strand) in self.strands.iter().enumerate() {
 
 ```rust
 for strand in &mut self.strands {
-    strand.step(dt, &around);
+    // ……
+        strand.step(dt, &around);
+    // ……
 }
 ```
 
-`for strand in &mut …` 表示逐一借來改。
+`for strand in &mut …` 表示逐一借來改。省略的部分處理線香墨煙，[第 10 章](10-incense.md)會講。
 
 出處：[world.rs](../../crates/ink-core/src/world.rs) 的 `World::step`
 
