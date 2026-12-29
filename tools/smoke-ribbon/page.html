@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>墨煙畫法比較</title>
+<meta name="claude:search" content="比較水墨小遊戲「靜心墨引」墨煙的現行畫法和整段煙帶畫法。可以切換或對半比較、長按把煙收進太極，有現在、新畫法和半解析度的省電畫法，按「開始測速」會量處理器時間和每秒格數，結果可以複製。宣紙底色配水墨煙霧，屬於效能測試頁。">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box;min-width:0}
+html{color-scheme:light}
+body{margin:0;background:#efe6d2;color:#24201c;font:16px/1.6 "Noto Serif TC","Songti TC","PMingLiU",serif;padding:10px 16px 48px}
+main{max-width:640px;margin:auto}
+h1{font-size:22px;line-height:1.2;margin:0 0 8px;font-weight:600}
+h2{font-size:22px;line-height:1.3;margin:32px 0 6px}
+h3{font-size:16px;margin:18px 0 6px}
+p{margin:6px 0}
+#stage{position:relative;aspect-ratio:640/600;width:min(100%,calc((100vh - 190px)*640/600));min-width:260px;margin:auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+#stage canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#old,#pr,#neu,#eco{visibility:hidden}
+[data-mode=old] #old,[data-mode=pr] #pr,[data-mode=neu] #neu,[data-mode=eco] #eco,[data-mode=half] #old,[data-mode=half] #eco{visibility:visible}
+[data-mode=half] #old{clip-path:inset(0 50% 0 0)}
+[data-mode=half] #eco{clip-path:inset(0 0 0 50%)}
+.tag{position:absolute;top:4px;font-size:14px;color:#5b5145;display:none}
+[data-mode=half] .tag{display:block}
+[data-mode=half]::after{content:"";position:absolute;left:50%;top:0;height:26px;border-left:1px solid #a8321f}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:8px 0}
+button{font:inherit;min-height:44px;padding:0 14px;border:1px solid #8a7c68;background:none;color:inherit;border-radius:4px;cursor:pointer}
+button[aria-pressed=true]{background:#24201c;color:#f6eedd;border-color:#24201c}
+button:focus-visible{outline:3px solid #a8321f;outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+#run{background:#a8321f;border-color:#a8321f;color:#fff}
+#fps{text-align:center;font-size:14px;min-height:1.6em;margin:0}
+.bar{display:grid;grid-template-columns:6.4em 1fr 4.6em;gap:8px;align-items:center;margin:4px 0;font-size:15px}
+.bar i{display:block;height:20px;background:#5b5145}
+.bar.neu i,.bar.eco i{background:#a8321f}
+.bar b{text-align:right;font-variant-numeric:tabular-nums}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.6 ui-monospace,monospace;background:#e3d7bd;padding:12px;margin:12px 0}
+</style></head><body><main>
+<h1>墨煙畫法比較</h1>
+<div id="stage" aria-label="墨煙畫面，長按可以把煙收進太極">
+<canvas id="old"></canvas><canvas id="pr"></canvas><canvas id="neu"></canvas><canvas id="eco"></canvas><canvas id="heart"></canvas>
+<span class="tag" style="left:4px">左：現在</span><span class="tag" style="right:4px">右：新畫法・省</span></div>
+<p id="fps" role="status">載入中…</p>
+<div class="row"><button data-m="old" id="mOld">現在</button><button data-m="half" id="mHalf">左右各半</button><button data-m="neu" id="mNeu">新畫法</button><button data-m="eco" id="mEco">新畫法・省</button></div>
+<div class="row"><button data-n="7" id="n7" aria-pressed="true">7 縷</button><button data-n="42" id="n42" aria-pressed="false">42 縷</button></div>
+<h2>先看動態，再測速</h2>
+<p>長按畫面會把煙收進太極，放開後煙會繼續飄。「新畫法・省」用一半的解析度畫煙，看看它的細絲、濃淡和動態，和「現在」有沒有差別。</p>
+<p>測速約 40 秒，期間請不要切換分頁或鎖定螢幕。</p>
+<div class="row" style="justify-content:flex-start"><button id="run">開始測速</button></div>
+<p id="status" role="status"></p>
+<section id="result" hidden><h2>結果</h2><p id="verdict"></p><div id="bars"></div>
+<pre id="text"></pre><button id="copy">複製結果</button></section>
+</main>
+<script type="module">
+/*APP*/
+</script></body></html>

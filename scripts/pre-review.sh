@@ -28,7 +28,7 @@ classify() {
         reference/* | tools/test-web/*) web=1 sync=1 ;;
         tools/test-desktop/*) desktop=1 sync=1 ;;
         # 只和 check.sh 或手動對照有關。
-        *.md | scripts/check.sh | scripts/web-source-hash.sh | tools/compare-reference/*) ;;
+        *.md | scripts/check.sh | scripts/web-source-hash.sh | tools/compare-reference/* | tools/smoke-ribbon/*) ;;
         docs/*) web=1 sync=1 ;;
         *) need_all ;;
     esac
