@@ -48,6 +48,18 @@ pub struct IncenseSample {
     pub split_offset: f64,
 }
 
+// 只存與時間、煙源座標及朝向無關的值。動態座標與速度仍逐步計算。
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct FixedSample {
+    along: f64,
+    height: f64,
+    age: f64,
+    openness: f64,
+    open_rate: f64,
+    density: f64,
+    split: f64,
+}
+
 impl IncensePlume {
     /// `phase` 和 `width` 來自該縷煙，`trail_nodes` 決定剛出現時煙能長多高。
     /// 無效的輸入回傳 None，避免將異常的座標或長度送進繪圖緩衝區。
@@ -75,24 +87,46 @@ impl IncensePlume {
 
     /// 沿著煙絲逐點取樣，保留約 0.85 像素的垂直間隔。
     pub fn samples(&self, time: f64) -> impl Iterator<Item = IncenseSample> + '_ {
-        let count = if time.abs() <= f64::MAX / 4.0 {
-            (self.height / self.sample_gap).ceil() as usize + 1
-        } else {
-            0
-        };
-        (0..count).map(move |i| {
-            let along = i as f64 / (count - 1) as f64;
-            self.sample(time, along)
-        })
+        self.fixed_samples()
+            .take(if valid_time(time) { usize::MAX } else { 0 })
+            .map(move |fixed| self.sample(time, fixed))
     }
 
-    fn sample(&self, time: f64, along: f64) -> IncenseSample {
-        let phase = self.phase;
+    fn fixed_samples(&self) -> impl ExactSizeIterator<Item = FixedSample> + '_ {
+        let count = (self.height / self.sample_gap).ceil() as usize + 1;
+        (0..count).map(move |i| self.fixed(i as f64 / (count - 1) as f64))
+    }
+
+    fn fixed(&self, along: f64) -> FixedSample {
         let height = self.height * along;
-        let age = height / self.speed;
-        let birth = time - age;
         let opening = ((along - 0.08) / 0.61).clamp(0.0, 1.0);
         let openness = smooth(opening);
+        FixedSample {
+            along,
+            height,
+            age: height / self.speed,
+            openness,
+            open_rate: 6.0 * opening * (1.0 - opening) * (self.speed / self.height) / 0.61,
+            density: (0.53 + 0.21 * openness)
+                * smooth(along / 0.16)
+                * (1.0 - smooth((along - 0.38) / 0.62))
+                * (1.0 + 0.45 * (self.brush_scale - 1.0)),
+            split: openness * (13.0 + 6.0 * self.phase.cos()),
+        }
+    }
+
+    fn sample(&self, time: f64, fixed: FixedSample) -> IncenseSample {
+        let FixedSample {
+            along,
+            height,
+            age,
+            openness,
+            open_rate,
+            density,
+            split,
+        } = fixed;
+        let phase = self.phase;
+        let birth = time - age;
         let wave = (birth * 1.19 + phase).sin() + 0.45 * (birth * 2.16 + 0.7 * phase).sin();
         let bend = birth * 2.54 + phase * 1.7;
         let breeze = if self.orientation.is_some() {
@@ -113,7 +147,6 @@ impl IncensePlume {
         };
         // 對同一段煙求速度：出發時間不變，沿煙絲的比例隨著高度增加。
         let along_rate = self.speed / self.height;
-        let open_rate = 6.0 * opening * (1.0 - opening) * along_rate / 0.61;
         let mut velocity = Node {
             x: along_rate * 24.0 * breeze + open_rate * (sway + roll * roll_x),
             y: -self.speed + open_rate * roll * roll_y,
@@ -136,19 +169,17 @@ impl IncensePlume {
             position,
             velocity,
             age,
-            density: (0.53 + 0.21 * openness)
-                * smooth(along / 0.16)
-                * (1.0 - smooth((along - 0.38) / 0.62))
-                * (1.0 + 0.45 * (self.brush_scale - 1.0)),
+            density,
             radius: (2.25 + 2.1 * along + openness * (8.0 + 4.5 * fold)) * self.brush_scale,
             openness,
             fold,
-            split_offset: openness
-                * (13.0 + 6.0 * phase.cos())
-                * (bend * 0.68 + wave).sin()
-                * self.brush_scale,
+            split_offset: split * (bend * 0.68 + wave).sin() * self.brush_scale,
         }
     }
+}
+
+fn valid_time(time: f64) -> bool {
+    time.abs() <= f64::MAX / 4.0
 }
 
 /// 同一時刻的側風只取決於位置，因此相鄰煙源感受到的風接近。
@@ -193,8 +224,11 @@ mod tests {
         let time = 8.0;
         let along = 0.48;
         let dt = 0.00001;
-        let point = plume.sample(time, along);
-        let later = plume.sample(time + dt, along + plume.speed / plume.height * dt);
+        let point = plume.sample(time, plume.fixed(along));
+        let later = plume.sample(
+            time + dt,
+            plume.fixed(along + plume.speed / plume.height * dt),
+        );
         for (delta, velocity) in [
             (later.position.x - point.position.x, point.velocity.x),
             (later.position.y - point.position.y, point.velocity.y),

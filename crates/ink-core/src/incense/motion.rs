@@ -2,6 +2,34 @@
 
 use super::{FloatingShape, IncensePlume, IncenseSample, smooth};
 use crate::Node;
+use std::sync::Arc;
+
+// 自然飄升與牽引共用唯讀取樣表。移動時只更新 geometry 的座標和朝向。
+#[derive(Debug, Clone, PartialEq)]
+struct CachedPlume {
+    geometry: IncensePlume,
+    fixed: Arc<[super::FixedSample]>,
+}
+
+impl CachedPlume {
+    fn new(geometry: IncensePlume) -> Self {
+        Self {
+            geometry,
+            fixed: geometry.fixed_samples().collect(),
+        }
+    }
+
+    fn samples(&self, time: f64) -> impl Iterator<Item = IncenseSample> + '_ {
+        let fixed = if super::valid_time(time) {
+            &self.fixed[..]
+        } else {
+            &[]
+        };
+        fixed
+            .iter()
+            .map(move |&point| self.geometry.sample(time, point))
+    }
+}
 
 /// 同一時間在基準場景裡最多七縷，包含已離開煙源但尚未收服的煙。
 const SOURCES: [(f64, f64); 7] = [
@@ -61,22 +89,27 @@ struct Parcel {
     spread: f64,
     release_phase: f64,
     release_cross: f64,
+    delay_offset: f64,
+    swirl_scale: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 struct PlumeMotion {
     source: IncenseSource,
-    plume: IncensePlume,
+    plume: CachedPlume,
     parcels: Vec<Parcel>,
     clock: f64,
     state: Motion,
 }
 
 impl PlumeMotion {
-    fn new(source: IncenseSource, plume: IncensePlume, time: f64) -> Self {
+    fn new(source: IncenseSource, plume: CachedPlume, time: f64) -> Self {
         let parcels = plume
             .samples(time)
-            .map(|shape| Parcel {
+            .zip(plume.fixed.iter())
+            .map(|(shape, fixed)| Parcel {
+                delay_offset: 0.09 * (1.0 + (source.phase + fixed.along * 3.0).sin()),
+                swirl_scale: 0.85 + 0.25 * (source.phase + fixed.along).cos(),
                 position: shape.position,
                 shape,
                 velocity: Node { x: 0.0, y: 0.0 },
@@ -106,29 +139,21 @@ impl PlumeMotion {
             Motion::Absorbed => return false,
         };
         self.clock += dt;
-        let count = self.parcels.len();
         let phase = self.source.phase;
         let response = 1.0 + 0.17 * (phase * 3.7).sin();
         let follow = 1.0 - (-dt * 8.0).exp();
         let narrow = (-dt * 2.0).exp();
         let mut moved = moved;
-        for (i, (parcel, shape)) in self
-            .parcels
-            .iter_mut()
-            .zip(self.plume.samples(self.clock))
-            .enumerate()
-        {
-            let along = i as f64 / (count - 1) as f64;
+        for (parcel, shape) in self.parcels.iter_mut().zip(self.plume.samples(self.clock)) {
             let dx = center.x - parcel.position.x;
             let dy = center.y - parcel.position.y;
             let distance = dx.hypot(dy).max(1.0);
-            let delay = distance / 820.0 + 0.09 * (1.0 + (phase + along * 3.0).sin());
+            let delay = distance / 820.0 + parcel.delay_offset;
             let reach = smooth((seconds - delay) / 0.39);
             moved |= reach > 0.08;
             let speed =
                 (128.0 + 145.0 / (1.0 + distance / 110.0) + 70.0 * seconds.min(2.0)) * response;
-            let swirl =
-                (24.0 + 155.0 * (-distance / 105.0).exp()) * (0.85 + 0.25 * (phase + along).cos());
+            let swirl = (24.0 + 155.0 * (-distance / 105.0).exp()) * parcel.swirl_scale;
             let force = reach * smooth(distance / 37.0) / distance;
             parcel.velocity.x += ((dx * speed - dy * swirl) * force - parcel.velocity.x) * follow;
             parcel.velocity.y += ((dy * speed + dx * swirl) * force - parcel.velocity.y) * follow;
@@ -195,7 +220,7 @@ impl PlumeMotion {
                 + 30.0 * smooth((180.0 - y) / 110.0)
                 - 18.0 * smooth((y - 460.0) / 100.0),
         };
-        let air = if self.plume.orientation.is_some() {
+        let air = if self.plume.geometry.orientation.is_some() {
             let at = Node { x, y };
             skirt_heart(floating_air(at, phase, time), at, center)
         } else {
@@ -236,7 +261,7 @@ impl PlumeMotion {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct LivePlume {
     source: IncenseSource,
-    plume: IncensePlume,
+    plume: CachedPlume,
     velocity: Node,
     motion: Option<PlumeMotion>,
 }
@@ -256,7 +281,7 @@ impl LivePlume {
         plume.orientation = Some(floating_shape(phase, 0.0));
         Some(Self {
             source,
-            plume,
+            plume: CachedPlume::new(plume),
             velocity: Node { x: 0.0, y: 0.0 },
             motion: None,
         })
@@ -264,7 +289,7 @@ impl LivePlume {
 
     fn float(&mut self, time: f64, dt: f64, clear_heart: bool, center: Node) {
         let phase = self.source.phase;
-        let at = self.plume.source;
+        let at = self.plume.geometry.source;
         let mut air = floating_air(at, phase, time);
         if clear_heart {
             air = skirt_heart(air, at, center);
@@ -272,23 +297,27 @@ impl LivePlume {
         let follow = 1.0 - (-dt * 2.2).exp();
         self.velocity.x += (air.x - self.velocity.x) * follow;
         self.velocity.y += (air.y - self.velocity.y) * follow;
-        self.plume.source.x += self.velocity.x * dt;
-        self.plume.source.y += self.velocity.y * dt;
-        self.plume.orientation = Some(floating_shape(phase, time));
+        self.plume.geometry.source.x += self.velocity.x * dt;
+        self.plume.geometry.source.y += self.velocity.y * dt;
+        self.plume.geometry.orientation = Some(floating_shape(phase, time));
     }
 
     pub(crate) fn step(&mut self, time: f64, center: Node, dt: f64, held: bool) -> bool {
         if dt == 0.0 {
             return false;
         }
-        let before = self.plume;
+        let before = self.plume.geometry;
         self.float(time, dt, !held, center);
         if held {
-            let motion = self
-                .motion
-                .get_or_insert_with(|| PlumeMotion::new(self.source, before, time - dt));
+            let motion = self.motion.get_or_insert_with(|| {
+                let start = CachedPlume {
+                    geometry: before,
+                    fixed: self.plume.fixed.clone(),
+                };
+                PlumeMotion::new(self.source, start, time - dt)
+            });
             // pull 會依各段被拉動的程度，逐漸減少來自原曲線的位移。
-            motion.plume = self.plume;
+            motion.plume.geometry = self.plume.geometry;
             return motion.pull(center, dt);
         }
         if self
@@ -299,7 +328,7 @@ impl LivePlume {
             self.motion = None;
         }
         if let Some(motion) = &mut self.motion {
-            motion.plume = self.plume;
+            motion.plume.geometry = self.plume.geometry;
             motion.drift(center, time, dt);
         }
         false
@@ -368,6 +397,7 @@ fn floating_shape(phase: f64, time: f64) -> FloatingShape {
 #[derive(Default)]
 pub struct IncenseScene {
     origins: [Option<f64>; SOURCES.len()],
+    cached: [Option<CachedPlume>; SOURCES.len()],
     plumes: Vec<PlumeMotion>,
     paint: Vec<IncensePaintPoint>,
     absorbed: usize,
@@ -378,7 +408,8 @@ impl IncenseScene {
         self.absorbed
     }
 
-    fn origin(&mut self, phase: f64) -> Option<Node> {
+    fn plume(&mut self, source: IncenseSource) -> Option<CachedPlume> {
+        let phase = source.phase;
         let slot = self
             .origins
             .iter()
@@ -386,10 +417,15 @@ impl IncenseScene {
             .or_else(|| self.origins.iter().position(Option::is_none))?;
         self.origins[slot] = Some(phase);
         let (x, y) = SOURCES[slot];
-        Some(Node {
+        let geometry = source.plume(Node {
             x: x + 24.0 * phase.sin(),
             y: y + 21.0 * phase.cos(),
-        })
+        })?;
+        let cached = &mut self.cached[slot];
+        if cached.as_ref().is_none_or(|p| p.geometry != geometry) {
+            *cached = Some(CachedPlume::new(geometry));
+        }
+        cached.clone()
     }
 
     fn available(&self) -> usize {
@@ -406,9 +442,10 @@ impl IncenseScene {
             return;
         }
         let live = |phase| sources.iter().any(|source| source.phase == phase);
-        for origin in &mut self.origins {
+        for (origin, cached) in self.origins.iter_mut().zip(&mut self.cached) {
             if origin.is_some_and(|phase| !live(phase)) {
                 *origin = None;
+                *cached = None;
             }
         }
         self.plumes
@@ -428,7 +465,7 @@ impl IncenseScene {
                 {
                     continue;
                 }
-                if let Some(plume) = self.origin(source.phase).and_then(|at| source.plume(at)) {
+                if let Some(plume) = self.plume(source) {
                     self.plumes.push(PlumeMotion::new(source, plume, time - DT));
                 }
             }
@@ -465,7 +502,7 @@ impl IncenseScene {
             if source.trail_nodes < 3 || !source.phase.is_finite() || source.visibility <= 0.01 {
                 continue;
             }
-            if let Some(plume) = self.origin(source.phase).and_then(|at| source.plume(at)) {
+            if let Some(plume) = self.plume(source) {
                 self.paint.clear();
                 self.paint.extend(plume.samples(time).map(|mut sample| {
                     sample.density *= source.visibility;
@@ -492,6 +529,51 @@ impl IncenseScene {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cache_follows_geometry_and_source_lifetime() {
+        let mut scene = IncenseScene::default();
+        let mut source = IncenseSource {
+            phase: 3.0,
+            width: 22.0,
+            trail_nodes: 12,
+            visibility: 1.0,
+        };
+        let first = scene.plume(source).unwrap();
+        source.visibility = 0.4;
+        assert!(Arc::ptr_eq(
+            &first.fixed,
+            &scene.plume(source).unwrap().fixed
+        ));
+        source.width += 1.0;
+        let wider = scene.plume(source).unwrap();
+        assert!(!Arc::ptr_eq(&first.fixed, &wider.fixed));
+        source.trail_nodes = 40;
+        let taller = scene.plume(source).unwrap();
+        assert!(taller.fixed.len() > wider.fixed.len());
+        scene.step(&[], DT, false);
+        assert!(scene.cached.iter().all(Option::is_none));
+        assert!(!Arc::ptr_eq(
+            &taller.fixed,
+            &scene.plume(source).unwrap().fixed
+        ));
+    }
+
+    #[test]
+    fn moving_plume_reuses_only_static_values() {
+        let mut live = LivePlume::new(CENTER, 2.0, 18.0).unwrap();
+        let initial = live.plume.fixed.clone();
+        for step in 1..=240 {
+            let t = step as f64 * DT;
+            live.step(t, CENTER, DT, step % 60 < 15);
+            assert!(Arc::ptr_eq(&initial, &live.plume.fixed));
+            assert!(live.plume.samples(t).eq(live.plume.geometry.samples(t)));
+            if let Some(motion) = &live.motion {
+                assert!(Arc::ptr_eq(&initial, &motion.plume.fixed));
+            }
+        }
+        assert_eq!(live.plume.samples(f64::NAN).count(), 0);
+    }
 
     #[test]
     fn nearby_live_plumes_can_have_opposing_shapes_and_velocities() {
@@ -541,9 +623,9 @@ mod tests {
         let mut directions = [false; 4];
         let mut farthest = 0.0_f64;
         for frame in 1..=3600 {
-            let previous = plume.plume.source;
+            let previous = plume.plume.geometry.source;
             plume.step(frame as f64 * DT, CENTER, DT, false);
-            let at = plume.plume.source;
+            let at = plume.plume.geometry.source;
             directions[0] |= at.x < previous.x - 0.1;
             directions[1] |= at.x > previous.x + 0.1;
             directions[2] |= at.y < previous.y - 0.1;

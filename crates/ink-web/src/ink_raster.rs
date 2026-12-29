@@ -107,14 +107,39 @@ impl InkRaster {
                 stamp.blend(&self.brush, coverage, inset, &mut self.alpha, width, height);
             }
         }
-        self.pixels.clear();
-        self.pixels.extend(
-            self.alpha
-                .iter()
-                .map(|&alpha| u32::from_le_bytes([INK[0], INK[1], INK[2], alpha])),
-        );
+        pack_pixels(&self.alpha, &mut self.pixels);
         self.pixels.as_ptr()
     }
+}
+
+// 預設建置維持純量。只有明確啟用 simd128 的 WASM 才會包含向量指令。
+fn pack_pixels(alpha: &[u8], pixels: &mut Vec<u32>) {
+    pixels.clear();
+    pixels.reserve(alpha.len());
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    let alpha = {
+        use std::arch::wasm32::*;
+        let (groups, tail) = alpha.as_chunks::<4>();
+        let ink = u32x4_splat(u32::from_le_bytes([INK[0], INK[1], INK[2], 0]));
+        for &group in groups {
+            // 從第二個向量的前四個 byte 各取一個 alpha，交錯放入四個 RGBA。
+            let values = u32x4_splat(u32::from_le_bytes(group));
+            let rgba =
+                i8x16_shuffle::<0, 1, 2, 16, 0, 1, 2, 17, 0, 1, 2, 18, 0, 1, 2, 19>(ink, values);
+            pixels.extend([
+                u32x4_extract_lane::<0>(rgba),
+                u32x4_extract_lane::<1>(rgba),
+                u32x4_extract_lane::<2>(rgba),
+                u32x4_extract_lane::<3>(rgba),
+            ]);
+        }
+        tail
+    };
+    pixels.extend(
+        alpha
+            .iter()
+            .map(|&a| u32::from_le_bytes([INK[0], INK[1], INK[2], a])),
+    );
 }
 
 struct Clip {
@@ -201,6 +226,19 @@ impl Stamp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rgba_packing_keeps_order_and_discards_stale_tail() {
+        let mut pixels = Vec::new();
+        let alpha: Vec<_> = (0..=255).collect();
+        for len in [256, 0, 1, 3, 4, 5, 15, 16, 17, 255] {
+            pack_pixels(&alpha[..len], &mut pixels);
+            assert_eq!(pixels.len(), len);
+            for (&pixel, &a) in pixels.iter().zip(&alpha) {
+                assert_eq!(pixel.to_le_bytes(), [31, 32, 35, a]);
+            }
+        }
+    }
 
     #[test]
     fn culling_respects_backend_quantization_and_order() {

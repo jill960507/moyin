@@ -441,3 +441,26 @@ fn a_long_press_absorbs_everything_even_if_still_marked_as_resting() {
     assert_eq!(world.strands().len(), 0);
     assert_eq!(world.absorbed(), MAX_STRANDS);
 }
+
+#[test]
+fn paint_frequency_does_not_change_incense_after_resize_or_release() {
+    let mut worlds = [30, 60, 120].map(|_| World::incense(82, desktop()));
+    let mut points = Vec::new();
+    for step in 0..1800 {
+        for (world, hz) in worlds.iter_mut().zip([30, 60, 120]) {
+            match step {
+                450 => world.set_area(phone()),
+                780 => world.set_area(desktop()),
+                _ => {}
+            }
+            world.set_pressing(matches!(step, 300..360 | 720..780 | 960..1320));
+            world.step(DT);
+            for _ in 0..(hz * (step + 1) / 60 - hz * step / 60) {
+                world.paint_incense(&mut points, |_| {});
+            }
+        }
+        if step % 60 == 59 {
+            assert!(worlds.windows(2).all(|pair| pair[0] == pair[1]));
+        }
+    }
+}
