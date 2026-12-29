@@ -16,6 +16,8 @@ P5：後端開著時，網頁版和桌面版會同步待辦；後端沒開時，
 
 P6-4：網頁版的雜念改為線香墨煙。長按時逐段牽引，放開後從當下位置繼續飄。Rust 計算運動，WASM 遮罩合成墨點，瀏覽器依幀率調整墨煙畫布的解析度。可在 [效能對照頁](docs/perf/README.md) 單獨重播這套運動。
 
+有顯示卡時，網頁改用 WebGL2 把整段煙帶一次畫完（`crates/ink-web/src/ribbon.rs`、`docs/js/incense-ribbon.js`），運動不變。沒有真的顯示卡或顯示卡中斷時，自動用回上面的墨點遮罩。實測數字在 [tools/smoke-ribbon](tools/smoke-ribbon/README.md)。
+
 P3：桌面版 `ink-desktop` 可以執行了，和網頁版用同一個墨煙核心，畫面是簡單版。待辦存在自己電腦上的檔案。
 
 墨煙的數值（滋生間隔、數量上限、收服距離等）集中在 `crates/ink-core/src/tuning.rs`，註解標明對應原版的哪一段。
