@@ -49,3 +49,7 @@ python stats.py
 ## [F 有序分塊對照](F/README.md)
 
 三種尺寸像素一致。CPU 分桶和重複取樣開銷高於收益，未通過效能門檻，維持原路徑。
+
+## [F WebGPU 軟體驗證](GPU/README.md)
+
+SwiftShader 上的 14 組煙層 RGBA 與 D 相同。42 縷的打包資料量升至原墨點資料的 4.19 倍，不採用此資料格式。實機效能仍待驗。
