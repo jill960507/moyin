@@ -208,16 +208,25 @@ impl Stamp {
             return;
         }
         let step = BRUSH_SIZE as f32 / self.diameter;
-        for y in y0..y1 {
-            let brush_y = (((y as f32 + 0.5 - self.y) * step) as usize).min(BRUSH_SIZE - 1);
-            let brush_row = &brush[brush_y * BRUSH_SIZE..][..BRUSH_SIZE];
-            let row = &mut frame[y * width + x0..y * width + x1];
-            let mut texel = (x0 as f32 + 0.5 - self.x) * step;
-            for pixel in row {
-                let brush_x = (texel as usize).min(BRUSH_SIZE - 1);
-                let opacity = u16::from(coverage[usize::from(brush_row[brush_x])]);
-                *pixel += ((opacity * (255 - u16::from(*pixel)) + 127) / 255) as u8;
+        // 同一筆刷的各列共用水平取樣位置。分段限制暫存空間，跨段仍逐次
+        // 累加 f32，避免重算座標時的捨入差異改變取樣點。
+        let mut columns = [0u8; BRUSH_SIZE];
+        let mut texel = (x0 as f32 + 0.5 - self.x) * step;
+        for start in (x0..x1).step_by(BRUSH_SIZE) {
+            let end = (start + BRUSH_SIZE).min(x1);
+            let indices = &mut columns[..end - start];
+            for index in indices.iter_mut() {
+                *index = (texel as usize).min(BRUSH_SIZE - 1) as u8;
                 texel += step;
+            }
+            for y in y0..y1 {
+                let brush_y = (((y as f32 + 0.5 - self.y) * step) as usize).min(BRUSH_SIZE - 1);
+                let brush_row = &brush[brush_y * BRUSH_SIZE..][..BRUSH_SIZE];
+                let row = &mut frame[y * width + start..y * width + end];
+                for (pixel, &index) in row.iter_mut().zip(indices.iter()) {
+                    let opacity = u16::from(coverage[usize::from(brush_row[usize::from(index)])]);
+                    *pixel += ((opacity * (255 - u16::from(*pixel)) + 127) / 255) as u8;
+                }
             }
         }
     }
@@ -226,6 +235,37 @@ impl Stamp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wide_stamps_keep_incremental_sampling_across_chunks() {
+        let brush: Vec<_> = (0..BRUSH_PIXELS).map(|i| i as u8).collect();
+        let mut raster = InkRaster::new(&brush);
+        for (x, diameter) in [
+            (0.5, 63.),
+            (0.5, 64.),
+            (0.5, 65.),
+            (0.5, 192.),
+            (-7.25, 211.5),
+        ] {
+            raster.begin(193, 4, 1., false, true);
+            raster.push([x, -3., diameter, 1.]);
+            raster.render(193, 4, 1.);
+            let step = BRUSH_SIZE as f32 / diameter;
+            for (y, row) in raster.alpha.as_chunks::<193>().0.iter().enumerate() {
+                let brush_y = ((y as f32 + 3.5) * step) as usize;
+                let mut texel = (0.5 - x) * step;
+                for (i, &pixel) in row.iter().enumerate() {
+                    let expected = if (i as f32 + 0.5) < x + diameter {
+                        brush[brush_y * BRUSH_SIZE + (texel as usize).min(BRUSH_SIZE - 1)]
+                    } else {
+                        0
+                    };
+                    assert_eq!(pixel, expected, "diameter={diameter}, x={i}, y={y}");
+                    texel += step;
+                }
+            }
+        }
+    }
 
     #[test]
     fn rgba_packing_keeps_order_and_discards_stale_tail() {
