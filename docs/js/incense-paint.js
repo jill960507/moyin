@@ -11,7 +11,7 @@ ink.fillStyle=gradient;
 ink.fillRect(0,0,64,64);
 
 // 用同一把筆刷比較 JS 基準與 Rust 取樣。
-// 五種筆刷的偏移、大小和濃度，incense-ribbon.js 的著色器也有一份，要一起改。
+// 五種筆刷的偏移、大小和濃度，incense-ribbon.js 的著色器和桌面版的 incense_paint.rs 也各有一份，要一起改。
 export function paintIncense(ctx, samples, spacing = 1.15){
   let previous;
   for(const point of samples){
