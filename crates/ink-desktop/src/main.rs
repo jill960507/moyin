@@ -11,6 +11,7 @@
 
 mod desk;
 mod font;
+mod incense_paint;
 mod layout;
 mod paint;
 mod rest;
@@ -21,7 +22,7 @@ mod sync;
 use std::process::ExitCode;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
-use ink_core::{Area, Edge, Node, World};
+use ink_core::{Area, Edge, INCENSE_HEIGHT, Node, World};
 use macroquad::miniquad::window::{clipboard_get, set_ime_position};
 use macroquad::prelude::*;
 
@@ -36,6 +37,7 @@ use sync::SyncedStore;
 const HOLD_CLEAR: f64 = 1.2;
 /// 待辦化成的墨煙同時最多幾縷，更多件就等前面的散了再放（和網頁版相同）。
 const MAX_TODO_SMOKE: usize = 20;
+const SMOKE_STEP: f64 = 1.0 / 60.0;
 /// 滑鼠滾輪轉一格，清單捲動幾像素。
 const WHEEL_STEP: f32 = 48.0;
 /// 按住退格鍵多久後開始連續刪字，以及之後每隔幾秒刪一個字。
@@ -81,10 +83,18 @@ async fn run(fonts: Vec<Vec<u8>>, store: SyncedStore) {
     // 字型讀進 macroquad 之後，原本的檔案內容就用不到了。
     drop(fonts);
 
-    let mut painter = Painter::new(font);
+    let mut painter = match Painter::new(font) {
+        Ok(painter) => painter,
+        Err(error) => {
+            eprintln!("無法初始化墨煙畫面：{error}");
+            return;
+        }
+    };
     let mut desk = Desk::new(store);
     let mut layout = Layout::new(screen_width(), screen_height());
-    let mut world = World::new(seed(), ink_area(&layout));
+    let mut display = ink_area(&layout);
+    let mut world = World::incense(seed(), display.incense_scene());
+    let mut accumulated = 0.0;
     let mut rest = Rest::default();
     let mut hold = Hold::default();
     let mut backspace_wait = 0.0;
@@ -96,7 +106,8 @@ async fn run(fonts: Vec<Vec<u8>>, store: SyncedStore) {
         // ---- 版面 ----
         let resized = layout.resize(screen_width(), screen_height());
         if resized {
-            world.set_area(ink_area(&layout));
+            display = ink_area(&layout);
+            world.set_area(display.incense_scene());
         }
         layout.set_rows(desk.todos(), |c| painter.char_width(c, layout::ROW_FONT));
 
@@ -130,10 +141,11 @@ async fn run(fonts: Vec<Vec<u8>>, store: SyncedStore) {
         // ---- 推進 ----
         world.set_pressing(hold.active);
         world.set_resting(resting);
-        // 閒置時一格的時間是平常的兩倍，分兩步算，墨煙的動作才會和平常一樣。
-        let steps = if resting { 2 } else { 1 };
-        for _ in 0..steps {
-            world.step(f64::from(dt) / f64::from(steps));
+        // 和網頁版用一樣的固定步長，讓繪圖頻率不影響煙絲的運動。
+        accumulated += f64::from(dt).clamp(0.0, 0.05);
+        while accumulated >= SMOKE_STEP {
+            world.step(SMOKE_STEP);
+            accumulated -= SMOKE_STEP;
         }
         if hold.active && !hold.cleared && world.press_time() >= HOLD_CLEAR {
             hold.cleared = true;
@@ -144,7 +156,10 @@ async fn run(fonts: Vec<Vec<u8>>, store: SyncedStore) {
             && let Some(id) = desk.release_next()
             && let Some(y) = layout.row_center(id)
         {
-            world.release_todo(Edge::Right, y.into());
+            world.release_todo(
+                Edge::Right,
+                f64::from(y) * INCENSE_HEIGHT / display.size().1,
+            );
         }
         desk.tick(dt);
 

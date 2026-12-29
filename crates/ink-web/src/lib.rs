@@ -10,14 +10,12 @@ mod ribbon;
 mod scroll;
 
 use incense::PaintBuffer;
-use ink_core::{Area, Edge, IncensePaintPoint, Node, Strand, World};
+use ink_core::{Area, Edge, INCENSE_HEIGHT, INCENSE_WIDTH, IncensePaintPoint, Node, Strand, World};
 use ribbon::{RIBBON_FIELDS, RibbonBuffer};
 use wasm_bindgen::prelude::*;
 
 /// 每縷墨煙在 `strands` 裡佔幾個數字，順序見 [`InkWorld::strands_ptr`]。
 const STRAND_FIELDS: usize = 9;
-const INCENSE_WIDTH: f64 = 640.0;
-const INCENSE_HEIGHT: f64 = 600.0;
 
 #[wasm_bindgen(js_name = strandFields)]
 pub fn strand_fields() -> usize {
@@ -53,7 +51,10 @@ impl InkWorld {
     /// 正式網頁的線香煙。場景座標與畫布大小分開，重新排版時不重建煙絲。
     pub fn incense(seed: u32, width: f64, height: f64, cx: f64, cy: f64) -> Self {
         let display = area(width, height, cx, cy);
-        Self::wrap(World::incense(seed.into(), incense_area(display)), display)
+        Self::wrap(
+            World::incense(seed.into(), display.incense_scene()),
+            display,
+        )
     }
 
     /// 給效能頁用：一開始就有 `count` 縷墨煙。
@@ -93,7 +94,7 @@ impl InkWorld {
     pub fn resize(&mut self, width: f64, height: f64, cx: f64, cy: f64) {
         self.display = area(width, height, cx, cy);
         let scene = if self.world.uses_incense() {
-            incense_area(self.display)
+            self.display.incense_scene()
         } else {
             self.display
         };
@@ -275,17 +276,6 @@ fn strand_row(strand: &Strand, first_node: usize) -> [f32; STRAND_FIELDS] {
 
 fn area(width: f64, height: f64, cx: f64, cy: f64) -> Area {
     Area::new(width, height, Node { x: cx, y: cy })
-}
-
-fn incense_area(display: Area) -> Area {
-    let (width, height) = display.size();
-    let center = display.center();
-    area(
-        INCENSE_WIDTH,
-        INCENSE_HEIGHT,
-        center.x * INCENSE_WIDTH / width.max(1.0),
-        center.y * INCENSE_HEIGHT / height.max(1.0),
-    )
 }
 
 #[cfg(test)]

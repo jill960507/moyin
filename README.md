@@ -18,6 +18,8 @@ P6-4：網頁版的雜念改為線香墨煙。長按時逐段牽引，放開後�
 
 有顯示卡時，網頁改用 WebGL2 把整段煙帶一次畫完（`crates/ink-web/src/ribbon.rs`、`docs/js/incense-ribbon.js`），運動不變。沒有真的顯示卡或顯示卡中斷時，自動用回上面的墨點遮罩。實測數字在 [tools/smoke-ribbon](tools/smoke-ribbon/README.md)。
 
+P6-5：桌面版共用網頁版的線香煙場景與固定步長。macroquad 用同一張柔邊筆刷批次繪製墨點，太極周圍保留漸淡的空間，待辦化煙仍從卷軸邊緣進入。
+
 P3：桌面版 `ink-desktop` 可以執行了，和網頁版用同一個墨煙核心，畫面是簡單版。待辦存在自己電腦上的檔案。
 
 墨煙的數值（滋生間隔、數量上限、收服距離等）集中在 `crates/ink-core/src/tuning.rs`，註解標明對應原版的哪一段。
