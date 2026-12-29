@@ -30,6 +30,8 @@
 
 - `fps`、`p95` 從瀏覽器動畫幀間隔計算。需讓分頁保持前景。
 - `prepareMs` 包含模擬及墨點整理。`submitMs` 是繪圖呼叫返回前的時間，WebGL2 的 GPU 工作可能在呼叫返回後繼續。
+- `meanGenerated` 是每幀原始筆數。先扣掉量化後全透明的 `meanTransparent`，再扣整個筆刷都在畫面外的 `meanOutside`，剩下交給繪圖器的 `meanStamps`。顯示值四捨五入。原 Canvas 及原 WebGL2 保留全部墨點。WASM 遮罩依筆刷覆蓋表剔除，WebGL2 裁邊依著色器量化規則剔除。
+- `meanUploadBytes` 只計 WebGL2 每幀墨點上傳量（每筆 16 bytes），不含筆刷紋理及緩衝容量。其他後端為 null。最佳化路徑每幀重設一次 WASM 批次，六組場景依序附加。若同時顯示左側 Canvas，會另外展開未剔除的筆序，測效能請用單畫面。
 - `jsHeapBytes` 是瀏覽器可提供時的整頁 JS heap 快照。`wasmBytes` 是兩個 WASM 模組的線性記憶體總容量，包含先前輪次已擴充的容量。完整的瀏覽器與圖形資源用量另行量測。
 - WebGL2 不可用時仍可重播和測量 Canvas 2D。記錄結果時保留瀏覽器、DPR、視窗尺寸、實際渲染尺寸和 WebGL2 renderer。
 

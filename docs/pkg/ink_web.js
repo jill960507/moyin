@@ -67,6 +67,15 @@ export class IncenseReplay {
         return ret >>> 0;
     }
     /**
+     * 把這組煙直接接到同一幀的 WASM 批次，不經過 JS 中轉。
+     * @param {InkRaster} target
+     * @param {number} spacing
+     */
+    appendStamps(target, spacing) {
+        _assertClass(target, InkRaster);
+        wasm.incensereplay_appendStamps(this.__wbg_ptr, target.__wbg_ptr, spacing);
+    }
+    /**
      * 依煙縷分組。每點七個 Profile 欄位，再加一個擴散量 spread。
      * @param {number} time
      */
@@ -147,6 +156,17 @@ export class InkRaster {
         wasm.__wbg_inkraster_free(ptr, 0);
     }
     /**
+     * 每幀只重設一次，讓多組煙源依序附加。傳入實際像素尺寸及光柵倍率。
+     * @param {number} width
+     * @param {number} height
+     * @param {number} scale
+     * @param {boolean} webgl
+     * @param {boolean} cull
+     */
+    begin(width, height, scale, webgl, cull) {
+        wasm.inkraster_begin(this.__wbg_ptr, width, height, scale, webgl, cull);
+    }
+    /**
      * @param {Uint8Array | number[]} brush_alpha
      */
     constructor(brush_alpha) {
@@ -158,12 +178,10 @@ export class InkRaster {
         return this;
     }
     /**
-     * 每筆墨點包含 x、y、直徑與透明度。JS 直接填寫同一段 WASM 緩衝區。
-     * @param {number} len
      * @returns {number}
      */
-    prepareStamps(len) {
-        const ret = wasm.inkraster_prepareStamps(this.__wbg_ptr, len);
+    outside() {
+        const ret = wasm.inkraster_outside(this.__wbg_ptr);
         return ret >>> 0;
     }
     /**
@@ -175,6 +193,27 @@ export class InkRaster {
      */
     render(width, height, scale) {
         const ret = wasm.inkraster_render(this.__wbg_ptr, width, height, scale);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    stampCount() {
+        const ret = wasm.inkraster_stampCount(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    stampPtr() {
+        const ret = wasm.inkraster_stampPtr(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    transparent() {
+        const ret = wasm.inkraster_transparent(this.__wbg_ptr);
         return ret >>> 0;
     }
 }
@@ -206,6 +245,15 @@ export class InkWorld {
     absorbed() {
         const ret = wasm.inkworld_absorbed(this.__wbg_ptr);
         return ret >>> 0;
+    }
+    /**
+     * 把這組煙直接接到同一幀的 WASM 批次，不經過 JS 中轉。
+     * @param {InkRaster} target
+     * @param {number} spacing
+     */
+    appendStamps(target, spacing) {
+        _assertClass(target, InkRaster);
+        wasm.inkworld_appendStamps(this.__wbg_ptr, target.__wbg_ptr, spacing);
     }
     /**
      * @returns {number}
@@ -608,6 +656,12 @@ const InkRasterFinalization = (typeof FinalizationRegistry === 'undefined')
 const InkWorldFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_inkworld_free(ptr, 1));
+
+function _assertClass(instance, klass) {
+    if (!(instance instanceof klass)) {
+        throw new Error(`expected instance of ${klass.name}`);
+    }
+}
 
 let cachedFloat64ArrayMemory0 = null;
 function getFloat64ArrayMemory0() {

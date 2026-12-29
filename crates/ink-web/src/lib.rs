@@ -145,6 +145,12 @@ impl InkWorld {
         });
     }
 
+    /// 把這組煙直接接到同一幀的 WASM 批次，不經過 JS 中轉。
+    #[wasm_bindgen(js_name = appendStamps)]
+    pub fn append_stamps(&self, target: &mut crate::ink_raster::InkRaster, spacing: f64) {
+        target.append(&self.incense_paint, spacing);
+    }
+
     /// 先收集煙絲，再展開。下一次展開或 WASM 記憶體成長後須重新取得視圖。
     #[wasm_bindgen(js_name = expandStamps)]
     pub fn expand_stamps(&mut self, spacing: f64) -> *const f32 {

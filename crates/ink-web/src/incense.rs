@@ -99,6 +99,12 @@ impl IncenseReplay {
             .paint(&self.sources, time, |plume| self.paint.push(plume));
     }
 
+    /// 把這組煙直接接到同一幀的 WASM 批次，不經過 JS 中轉。
+    #[wasm_bindgen(js_name = appendStamps)]
+    pub fn append_stamps(&self, target: &mut crate::ink_raster::InkRaster, spacing: f64) {
+        target.append(&self.paint, spacing);
+    }
+
     /// 先收集煙絲，再展開。下一次展開或 WASM 記憶體成長後須重新取得視圖。
     #[wasm_bindgen(js_name = expandStamps)]
     pub fn expand_stamps(&mut self, spacing: f64) -> *const f32 {
@@ -163,24 +169,39 @@ impl PaintBuffer {
 
     pub fn expand(&mut self, spacing: f64) -> *const f32 {
         self.stamps.clear();
-        // 正式頁間距為 1.15 / quality。拒絕過小的外部輸入，避免無界插值。
-        if spacing.is_finite() && spacing >= 1.15 {
-            let mut points = self.points.as_slice();
-            for &len in &self.lengths {
-                let (plume, rest) = points.split_at(len as usize);
-                points = rest;
-                for [last, point] in plume.array_windows() {
-                    expand_segment(last, point, spacing, &mut self.stamps);
-                }
+        expand_points(&self.points, &self.lengths, spacing, |stamp| {
+            self.stamps.push(stamp)
+        });
+        self.stamps.as_ptr().cast()
+    }
+}
+
+pub(crate) fn expand_points(
+    mut points: &[[f64; 8]],
+    lengths: &[u32],
+    spacing: f64,
+    mut emit: impl FnMut([f32; 4]),
+) {
+    // 正式頁間距為 1.15 / quality。拒絕過小的外部輸入，避免無界插值。
+    if spacing.is_finite() && spacing >= 1.15 {
+        for &len in lengths {
+            let (plume, rest) = points.split_at(len as usize);
+            points = rest;
+            for [last, point] in plume.array_windows() {
+                expand_segment(last, point, spacing, &mut emit);
             }
         }
-        self.stamps.as_ptr().cast()
     }
 }
 
 // 與 docs/js/incense-paint.js 的 paintIncense 保持相同運算順序。
 // 每一段從當前點往上一點插值，不重複畫終點。只在寫入時轉為 f32。
-fn expand_segment(last: &[f64; 8], point: &[f64; 8], spacing: f64, out: &mut Vec<[f32; 4]>) {
+fn expand_segment(
+    last: &[f64; 8],
+    point: &[f64; 8],
+    spacing: f64,
+    emit: &mut impl FnMut([f32; 4]),
+) {
     let &[x, y, density, radius, open, fold, gap, spread] = point;
     let dx = x - last[0];
     let dy = y - last[1];
@@ -203,9 +224,9 @@ fn expand_segment(last: &[f64; 8], point: &[f64; 8], spacing: f64, out: &mut Vec
         let mut stamp = |offset: f64, r: f64, alpha: f64| {
             let r = r + spread;
             let opacity = mass * alpha / r;
-            // 沿用 Sprites.drawImage 的條件，不提前剔除淡墨。
+            // 沿用 Sprites.drawImage 的條件，交給各後端決定是否保留淡墨。
             if opacity > 0.0 {
-                out.push([
+                emit([
                     (px + nx * offset - r) as f32,
                     (py + ny * offset - r) as f32,
                     (2.0 * r) as f32,

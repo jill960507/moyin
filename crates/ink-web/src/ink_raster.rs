@@ -1,5 +1,6 @@
 //! 將同色筆刷疊到單一透明度遮罩，由 Canvas 一次貼出。
 
+use crate::incense::{PaintBuffer, expand_points};
 use wasm_bindgen::prelude::*;
 
 const BRUSH_SIZE: usize = 64;
@@ -14,7 +15,10 @@ pub struct InkRaster {
     brush: Vec<u8>,
     coverage: Vec<u8>,
     insets: [usize; OPACITY_LEVELS],
-    stamps: Vec<f32>,
+    stamps: Vec<[f32; 4]>,
+    clip: Option<Clip>,
+    transparent: usize,
+    outside: usize,
     alpha: Vec<u8>,
     pixels: Vec<u32>,
 }
@@ -45,16 +49,42 @@ impl InkRaster {
             coverage,
             insets,
             stamps: Vec::new(),
+            clip: None,
+            transparent: 0,
+            outside: 0,
             alpha: Vec::new(),
             pixels: Vec::new(),
         }
     }
 
-    /// 每筆墨點包含 x、y、直徑與透明度。JS 直接填寫同一段 WASM 緩衝區。
-    #[wasm_bindgen(js_name = prepareStamps)]
-    pub fn prepare_stamps(&mut self, len: usize) -> *mut f32 {
-        self.stamps.resize(len, 0.0);
-        self.stamps.as_mut_ptr()
+    /// 每幀只重設一次，讓多組煙源依序附加。傳入實際像素尺寸及光柵倍率。
+    pub fn begin(&mut self, width: usize, height: usize, scale: f32, webgl: bool, cull: bool) {
+        self.stamps.clear();
+        self.transparent = 0;
+        self.outside = 0;
+        self.clip = cull.then_some(Clip {
+            width,
+            height,
+            scale,
+            webgl,
+        });
+    }
+
+    #[wasm_bindgen(js_name = stampPtr)]
+    pub fn stamp_ptr(&self) -> *const f32 {
+        self.stamps.as_ptr().cast()
+    }
+
+    #[wasm_bindgen(js_name = stampCount)]
+    pub fn stamp_count(&self) -> usize {
+        self.stamps.len()
+    }
+
+    pub fn transparent(&self) -> usize {
+        self.transparent
+    }
+    pub fn outside(&self) -> usize {
+        self.outside
     }
 
     /// scale 為渲染像素相對於場景座標的比例。
@@ -62,7 +92,7 @@ impl InkRaster {
         self.alpha.resize(width * height, 0);
         self.alpha.fill(0);
         if self.brush.len() == BRUSH_PIXELS && scale.is_finite() && scale > 0.0 {
-            for &[x, y, diameter, alpha] in self.stamps.as_chunks::<4>().0 {
+            for &[x, y, diameter, alpha] in &self.stamps {
                 let level = (alpha * 256.0).clamp(0.0, 256.0) as usize;
                 let inset = self.insets[level];
                 if inset >= BRUSH_SIZE / 2 || diameter <= 0.0 {
@@ -84,6 +114,47 @@ impl InkRaster {
                 .map(|&alpha| u32::from_le_bytes([INK[0], INK[1], INK[2], alpha])),
         );
         self.pixels.as_ptr()
+    }
+}
+
+struct Clip {
+    width: usize,
+    height: usize,
+    scale: f32,
+    webgl: bool,
+}
+
+impl InkRaster {
+    pub(crate) fn append(&mut self, paint: &PaintBuffer, spacing: f64) {
+        expand_points(&paint.points, &paint.lengths, spacing, |stamp| {
+            self.push(stamp)
+        });
+    }
+
+    fn push(&mut self, stamp: [f32; 4]) {
+        if let Some(clip) = &self.clip {
+            let [x, y, diameter, alpha] = stamp;
+            // 僅在 f32 量化後判定。遮罩沿用含 COVERAGE_BIAS 的筆刷查表。
+            let level = (alpha * 256.0).clamp(0.0, 256.0) as usize;
+            let invisible = if clip.webgl {
+                level == 0
+            } else {
+                self.insets[level] >= BRUSH_SIZE / 2
+            };
+            if invisible {
+                self.transparent += 1;
+                return;
+            }
+            // 只排除整個方形都在外面的筆刷，保留跨邊的大筆刷。
+            let x = x * clip.scale;
+            let y = y * clip.scale;
+            let d = diameter * clip.scale;
+            if x >= clip.width as f32 || y >= clip.height as f32 || x + d <= 0.0 || y + d <= 0.0 {
+                self.outside += 1;
+                return;
+            }
+        }
+        self.stamps.push(stamp);
     }
 }
 
@@ -132,11 +203,67 @@ mod tests {
     use super::*;
 
     #[test]
+    fn culling_respects_backend_quantization_and_order() {
+        let mut raster = InkRaster::new(&[200; BRUSH_PIXELS]);
+        let edge = 1.0_f32 / 256.0;
+        let input = [0.0, edge.next_down(), edge, edge.next_up(), 1.0].map(|a| [1.0, 1.0, 2.0, a]);
+        for (webgl, skipped) in [(true, 2), (false, 4)] {
+            raster.begin(4, 4, 1.0, webgl, true);
+            for stamp in input {
+                raster.push(stamp);
+            }
+            assert_eq!(raster.transparent(), skipped);
+            assert_eq!(raster.stamps, input[skipped..]);
+        }
+
+        // COVERAGE_BIAS 讓 level 1 在筆刷 alpha 246 時剛好有貢獻。
+        let mut biased = InkRaster::new(&[246; BRUSH_PIXELS]);
+        biased.begin(4, 4, 1.0, false, true);
+        biased.push(input[2]);
+        assert_eq!(biased.stamp_count(), 1);
+    }
+
+    #[test]
+    fn clipping_retains_partial_brushes_and_matches_unculled_pixels() {
+        let mut raster = InkRaster::new(&[255; BRUSH_PIXELS]);
+        let mut expected = Vec::new();
+        for scale in [0.5, 0.75, 1.0, 2.0] {
+            let size = (8.0 * scale) as usize;
+            for cull in [false, true] {
+                raster.begin(size, size, scale, false, cull);
+                assert_eq!(raster.stamp_count(), 0);
+                for (x, y) in [
+                    (-4., 1.),
+                    (8., 1.),
+                    (1., -4.),
+                    (1., 8.),
+                    (-3., -3.),
+                    (7., -3.),
+                    (-3., 7.),
+                    (7., 7.),
+                ] {
+                    raster.push([x, y, 4., 0.5]);
+                }
+                raster.push([-90., -90., 100., 0.2]);
+                raster.push([0., 0., 4., 0.0001]);
+                raster.render(size, size, scale);
+                if cull {
+                    assert_eq!(
+                        (raster.outside(), raster.transparent(), raster.stamp_count()),
+                        (4, 1, 5)
+                    );
+                    assert_eq!(raster.pixels, expected);
+                } else {
+                    expected.clone_from(&raster.pixels);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn same_color_stamps_composite_over_the_previous_alpha() {
         let mut raster = InkRaster::new(&[255; BRUSH_PIXELS]);
-        raster
-            .stamps
-            .extend([1.0, 1.0, 2.0, 0.5, 1.0, 1.0, 2.0, 0.5]);
+        raster.stamps.extend([[1.0, 1.0, 2.0, 0.5]; 2]);
         raster.render(4, 4, 1.0);
         assert_eq!(
             raster.alpha,
@@ -148,12 +275,12 @@ mod tests {
     #[test]
     fn raster_reuses_and_clears_pixels_between_frames_and_sizes() {
         let mut raster = InkRaster::new(&[200; BRUSH_PIXELS]);
-        raster.stamps.extend([-4.0, -4.0, 6.0, 1.0]);
+        raster.stamps.push([-4.0, -4.0, 6.0, 1.0]);
         raster.render(4, 4, 0.5);
         assert!(raster.alpha[0] > 0);
         assert!(raster.alpha[1..].iter().all(|&pixel| pixel == 0));
-        raster.prepare_stamps(4);
-        raster.stamps.copy_from_slice(&[0.0, 0.0, 6.0, 0.0001]);
+        raster.begin(3, 3, 0.5, false, true);
+        raster.push([0.0, 0.0, 6.0, 0.0001]);
         raster.render(3, 3, 0.5);
         assert_eq!(raster.alpha, [0; 9]);
         assert_eq!(raster.pixels.len(), 9);

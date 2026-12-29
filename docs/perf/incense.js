@@ -39,7 +39,7 @@ function reference(memory, variant, seed, motion){
       motion?.step(strands, world.time(), held);
     },
     collect(target = sprites, sample){ variant.drawIncense({ctx: target}, read(), world.time(), sample); },
-    collectMotion(target){ motion.draw(target, world.time()); },
+    collectMotion(target, comparison){ motion.draw(target, world.time(), comparison); },
     absorbed: () => motion.absorbed(),
     free(){ world.free(); variant?.resetIncense(); motion?.free(); },
   };
@@ -114,10 +114,18 @@ async function main(){
       size(glCanvas, 1);
     }
   }
+  function beginBatch(path, scale = 1){
+    sprites.clear();
+    if (path === 'mask' || path === 'trim'){
+      mask.begin(WIDTH * scale, HEIGHT * scale, path === 'trim');
+      return mask;
+    }
+    return sprites;
+  }
   function render(path, scale = 1){
     size(usesGL(path) ? glCanvas : $('right'), scale);
-    if (usesGL(path)) return webgl?.draw(sprites, {trim: path === 'trim', width: WIDTH, height: HEIGHT}) ?? false;
-    if (path === 'mask') mask.draw(sprites);
+    if (usesGL(path)) return webgl?.draw(path === 'trim' ? mask : sprites, {trim: path === 'trim', width: WIDTH, height: HEIGHT}) ?? false;
+    if (path === 'mask') mask.draw();
     else drawCanvas(right, sprites);
     return true;
   }
@@ -171,16 +179,19 @@ async function main(){
   }
   function paintReplay(){
     const mode = $('mode').value;
-    sprites.clear();
-    if (mode === 'optimized') b.collectMotion(sprites);
-    else b.collect();
+    if (mode !== 'optimized'){
+      sprites.clear();
+      b.collect();
+    }
     if (mode === 'optimized'){
-      // 左側對照同一幀墨點。單畫面時讓自動解析度只反映正在使用的渲染路徑。
+      // 左側 Canvas 仍使用完整筆序，不套用遮罩或 WebGL 的量化規則。
+      const path = optimizedPath(), scale = currentScale();
+      b.collectMotion(beginBatch(path, scale), $('solo').checked ? null : sprites);
       if (!$('solo').checked) drawCanvas(left, sprites);
-      if (!render(optimizedPath(), currentScale())){
+      if (!render(path, scale)){
         $('backend').value = 'mask';
         setViews('optimized');
-        render('mask', currentScale());
+        render('mask', scale);
       }
     }else if (mode === 'renderers'){
       drawCanvas(left, sprites);
@@ -257,10 +268,10 @@ async function main(){
       for (let i = 0; i < warmup + BENCH_FRAMES; i++){
         if (i === warmup) started = previous;
         const start = performance.now();
-        sprites.clear();
+        const batch = beginBatch(path);
         for (const scene of scenes){
           scene.step(i < warmup + BENCH_HOLD);
-          scene.collectMotion(sprites);
+          scene.collectMotion(batch);
         }
         const ready = performance.now();
         if (!render(path)) throw new Error('WebGL2 已中斷，可重測 Canvas 2D。');
@@ -272,7 +283,9 @@ async function main(){
             interval: wallTime - previous,
             prepare: ready - start,
             submit: submitted - ready,
-            stamps: sprites.data.length / 4,
+            stamps: batch.data.length / 4,
+            transparent: batch.transparent ?? 0,
+            outside: batch.outside ?? 0,
           });
         }
         previous = wallTime;
@@ -305,7 +318,11 @@ async function main(){
       p95: intervals[Math.ceil(count*0.95)-1],
       prepareMs: mean('prepare'),
       submitMs: mean('submit'),
-      meanStamps: Math.round(mean('stamps')),
+      meanStamps: mean('stamps'),
+      meanGenerated: mean('stamps') + mean('transparent') + mean('outside'),
+      meanTransparent: mean('transparent'),
+      meanOutside: mean('outside'),
+      meanUploadBytes: run.family === 'WebGL2' ? mean('stamps') * 16 : null,
     };
   }
   $('bench').onclick = async () => {

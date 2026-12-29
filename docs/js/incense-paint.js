@@ -1,5 +1,5 @@
 // 橫截面的濃度平滑過渡，中心保留一條清楚的煙絲。
-const dab=document.createElement('canvas');
+export const dab=document.createElement('canvas');
 dab.width=dab.height=64;
 const ink=dab.getContext('2d');
 const gradient=ink.createRadialGradient(32,32,0,32,32,32);

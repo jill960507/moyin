@@ -1,7 +1,5 @@
 import {strandFields} from '../pkg/ink_web.js';
-import {appendIncenseStamps} from './incense-paint.js';
 import {canvasInkRaster} from './incense-raster.js';
-import {Sprites} from './sprites.js';
 import {drawSmoke, strandReader} from './smoke.js';
 
 // 模擬維持原型座標，畫布依卷軸所在位置調整大小。
@@ -22,7 +20,6 @@ function clearHeart(ctx, {cx,cy}, radius, gravity){
 export function createIncenseDisplay(memory, world, layer){
   const smoke = layer.getContext('2d');
   const raster = canvasInkRaster(smoke, memory, W);
-  const sprites = new Sprites();
   const readTodos = strandReader(memory, world, strandFields());
   let previousArea;
 
@@ -33,18 +30,19 @@ export function createIncenseDisplay(memory, world, layer){
       previousArea = area;
     }
     world.collectIncense();
-    sprites.clear();
-    appendIncenseStamps(sprites, memory, world, 1.15 / quality);
-    layer.hidden = sprites.data.length === 0;
+    const scale = quality * Math.min(1, dpr * Math.max(area.w / W, area.h / H));
+    const width = Math.max(1, Math.round(W * scale));
+    const height = Math.max(1, Math.round(H * scale));
+    raster.begin(width, height);
+    raster.appendInk(world, 1.15 / quality);
+    // 沿用剔除前的可見性，避免全透明幀改變圖層狀態。
+    layer.hidden = raster.total === 0;
     if (!layer.hidden){
-      const scale = quality * Math.min(1, dpr * Math.max(area.w / W, area.h / H));
-      const width = Math.max(1, Math.round(W * scale));
-      const height = Math.max(1, Math.round(H * scale));
       if (layer.width !== width || layer.height !== height){
         layer.width = width;
         layer.height = height;
       }
-      raster.draw(sprites);
+      raster.draw();
       smoke.save();
       smoke.scale(width / area.w, height / area.h);
       clearHeart(smoke, area, heartRadius, gravity);

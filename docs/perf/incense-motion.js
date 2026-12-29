@@ -23,9 +23,11 @@ export function rustMotion(memory){
       setSources(strands);
       scene.step(time, held);
     },
-    draw(ctx, time){
+    draw(ctx, time, comparison){
       scene.collect(time);
-      appendIncenseStamps(ctx, memory, scene);
+      if (ctx.appendInk) ctx.appendInk(scene);
+      else appendIncenseStamps(ctx, memory, scene);
+      if (comparison) appendIncenseStamps(comparison, memory, scene);
     },
     absorbed: () => scene.absorbed(),
     free: () => scene.free(),

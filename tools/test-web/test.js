@@ -511,6 +511,9 @@ async function testIncenseReplay(browser, base) {
       const { memory } = await init();
       const world = InkWorld.incense(82, 640, 600, 320, 300);
       const js = new Sprites(), rust = new Sprites();
+      const { canvasInkRaster } = await import('../js/incense-raster.js');
+      const ctx = document.createElement('canvas').getContext('2d', {willReadFrequently: true});
+      const batch = canvasInkRaster(ctx, memory, 640);
       const checkpoints = new Set([0, 299, 330, 360, 600, 750, 800, 1000, 1320, 1650, 1799]);
       try {
         for (let frame = 0; frame < 1800; frame++){
@@ -521,14 +524,36 @@ async function testIncenseReplay(browser, base) {
           world.collectIncense();
           js.clear();
           rust.clear();
+          batch.begin(640, 600, true, false);
           // 同幀連續附加也要保留前一批，涵蓋壓測時的多場景疊加。
           for (const quality of [1, 0.75, 0.5]){
             drawIncensePoints(js, memory, world, 1.15 / quality);
             appendIncenseStamps(rust, memory, world, 1.15 / quality);
-            const a = js.data, b = rust.data;
+            batch.appendInk(world, 1.15 / quality);
+            if (frame === 0 && quality === 1) memory.grow(1);
+            const a = js.data, b = rust.data, direct = batch.data;
+            if (direct.length !== b.length || b.some((x, i) => !Object.is(x, direct[i]))) {
+              throw new Error(`幀 ${frame} 畫質 ${quality} 共用墨點緩衝區內容不同`);
+            }
             if (a.length !== b.length) throw new Error(`幀 ${frame} 畫質 ${quality} 墨點數不同`);
             const i = a.findIndex((x, index) => !Number.isFinite(x) || !Object.is(x, b[index]));
             if (i >= 0) throw new Error(`幀 ${frame} 畫質 ${quality} 第 ${i >> 2} 筆第 ${i % 4} 欄不同`);
+          }
+          // 同一畫布切換尺寸與後端，確認空幀、裁邊與透明度量化不改變像素。
+          const q = frame % 3 === 0 ? 0.5 : 1;
+          ctx.canvas.width = 640 * q;
+          ctx.canvas.height = 600 * q;
+          const drawMask = cull => {
+            const {width, height} = ctx.canvas;
+            batch.begin(width, height, false, cull);
+            batch.appendInk(world, 1.15 / q);
+            batch.draw();
+            return ctx.getImageData(0, 0, width, height).data;
+          };
+          const original = drawMask(false), count = batch.total;
+          const clipped = drawMask(true);
+          if (count !== batch.total || original.some((v, i) => v !== clipped[i])) {
+            throw new Error(`第 ${frame} 幀遮罩剔除前後不同`);
           }
         }
       } finally { world.free(); }
