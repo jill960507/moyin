@@ -32,7 +32,8 @@ fail() { echo "失敗：$1" >&2; cat "$MOYIN_TODOS" >&2 || true; exit 1; }
 start() {
     "$exe" &
     app=$!
-    window=$(timeout 20 xdotool search --sync --name 靜心墨引 | tail -1)
+    # 等視窗真的顯示出來；只是建立了還不能接受焦點。
+    window=$(timeout 20 xdotool search --sync --onlyvisible --name 靜心墨引 | tail -1)
     # 沒有視窗管理員，所以要自己把鍵盤焦點交給視窗。
     xdotool windowmove "$window" 0 0 windowfocus "$window"
     sleep 1
