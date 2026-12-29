@@ -1,5 +1,5 @@
 import {strandFields} from '../pkg/ink_web.js';
-import {drawIncensePoints} from './incense-paint.js';
+import {appendIncenseStamps} from './incense-paint.js';
 import {canvasInkRaster} from './incense-raster.js';
 import {Sprites} from './sprites.js';
 import {drawSmoke, strandReader} from './smoke.js';
@@ -34,7 +34,7 @@ export function createIncenseDisplay(memory, world, layer){
     }
     world.collectIncense();
     sprites.clear();
-    drawIncensePoints(sprites, memory, world, 1.15 / quality);
+    appendIncenseStamps(sprites, memory, world, 1.15 / quality);
     layer.hidden = sprites.data.length === 0;
     if (!layer.hidden){
       const scale = quality * Math.min(1, dpr * Math.max(area.w / W, area.h / H));

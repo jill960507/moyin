@@ -10,14 +10,25 @@ export class Sprites {
   save(){ this.savedAlpha = this.globalAlpha; }
   restore(){ this.globalAlpha = this.savedAlpha; }
 
+  #reserve(extra){
+    const required = this.#used + extra;
+    if (required <= this.#buffer.length) return;
+    const bigger = new Float32Array(Math.max(required, this.#buffer.length * 2));
+    bigger.set(this.#buffer.subarray(0, this.#used));
+    this.#buffer = bigger;
+  }
+
+  append(image, data){
+    this.image = image;
+    this.#reserve(data.length);
+    this.#buffer.set(data, this.#used);
+    this.#used += data.length;
+  }
+
   drawImage(image, x, y, width){
     this.image = image;
     if (!(this.globalAlpha > 0)) return;
-    if (this.#used === this.#buffer.length){
-      const bigger = new Float32Array(this.#used * 2);
-      bigger.set(this.#buffer);
-      this.#buffer = bigger;
-    }
+    this.#reserve(4);
     this.#buffer[this.#used++] = x;
     this.#buffer[this.#used++] = y;
     this.#buffer[this.#used++] = width;

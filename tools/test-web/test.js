@@ -503,6 +503,37 @@ async function testIncenseReplay(browser, base) {
     await page.getByRole('button', { name: '回到固定重播' }).click();
     await page.getByRole('button', { name: '暫停', exact: true }).click();
 
+    // 同一組取樣交給 JS 和 Rust，逐位比對最後交給渲染器的四欄 f32。
+    await page.evaluate(async () => {
+      const { default: init, InkWorld } = await import('../pkg/ink_web.js');
+      const { drawIncensePoints, appendIncenseStamps } = await import('../js/incense-paint.js');
+      const { Sprites } = await import('../js/sprites.js');
+      const { memory } = await init();
+      const world = InkWorld.incense(82, 640, 600, 320, 300);
+      const js = new Sprites(), rust = new Sprites();
+      const checkpoints = new Set([0, 299, 330, 360, 600, 750, 800, 1000, 1320, 1650, 1799]);
+      try {
+        for (let frame = 0; frame < 1800; frame++){
+          world.setPressing((frame >= 300 && frame < 360) || (frame >= 720 && frame < 780) ||
+            (frame >= 960 && frame < 1320));
+          world.step(1 / 60);
+          if (!checkpoints.has(frame)) continue;
+          world.collectIncense();
+          js.clear();
+          rust.clear();
+          // 同幀連續附加也要保留前一批，涵蓋壓測時的多場景疊加。
+          for (const quality of [1, 0.75, 0.5]){
+            drawIncensePoints(js, memory, world, 1.15 / quality);
+            appendIncenseStamps(rust, memory, world, 1.15 / quality);
+            const a = js.data, b = rust.data;
+            if (a.length !== b.length) throw new Error(`幀 ${frame} 畫質 ${quality} 墨點數不同`);
+            const i = a.findIndex((x, index) => !Number.isFinite(x) || !Object.is(x, b[index]));
+            if (i >= 0) throw new Error(`幀 ${frame} 畫質 ${quality} 第 ${i >> 2} 筆第 ${i % 4} 欄不同`);
+          }
+        }
+      } finally { world.free(); }
+    });
+
     const absorbed = await page.evaluate(async () => {
       const { default: init } = await import('../pkg/ink_web.js');
       const { default: initFrozen, InkWorld, strandFields } = await import('./ink_web.js');

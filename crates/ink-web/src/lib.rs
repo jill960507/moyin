@@ -145,9 +145,20 @@ impl InkWorld {
         });
     }
 
+    /// 先收集煙絲，再展開。下一次展開或 WASM 記憶體成長後須重新取得視圖。
+    #[wasm_bindgen(js_name = expandStamps)]
+    pub fn expand_stamps(&mut self, spacing: f64) -> *const f32 {
+        self.incense_paint.expand(spacing)
+    }
+
+    #[wasm_bindgen(js_name = stampCount)]
+    pub fn stamp_count(&self) -> usize {
+        self.incense_paint.stamps.len()
+    }
+
     #[wasm_bindgen(js_name = pointPtr)]
     pub fn point_ptr(&self) -> *const f64 {
-        self.incense_paint.points.as_ptr()
+        self.incense_paint.points.as_ptr().cast()
     }
 
     #[wasm_bindgen(js_name = lengthsPtr)]

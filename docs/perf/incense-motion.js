@@ -1,5 +1,5 @@
 import {IncenseReplay} from '../pkg/ink_web.js';
-import {drawIncensePoints} from '../js/incense-paint.js';
+import {appendIncenseStamps} from '../js/incense-paint.js';
 
 export function rustMotion(memory){
   const scene = new IncenseReplay();
@@ -25,7 +25,7 @@ export function rustMotion(memory){
     },
     draw(ctx, time){
       scene.collect(time);
-      drawIncensePoints(ctx, memory, scene);
+      appendIncenseStamps(ctx, memory, scene);
     },
     absorbed: () => scene.absorbed(),
     free: () => scene.free(),

@@ -74,6 +74,15 @@ export class IncenseReplay {
         wasm.incensereplay_collect(this.__wbg_ptr, time);
     }
     /**
+     * 先收集煙絲，再展開。下一次展開或 WASM 記憶體成長後須重新取得視圖。
+     * @param {number} spacing
+     * @returns {number}
+     */
+    expandStamps(spacing) {
+        const ret = wasm.incensereplay_expandStamps(this.__wbg_ptr, spacing);
+        return ret >>> 0;
+    }
+    /**
      * @returns {number}
      */
     lengthsPtr() {
@@ -108,6 +117,13 @@ export class IncenseReplay {
         const ptr0 = passArrayF64ToWasm0(rows, wasm.__wbindgen_malloc);
         const len0 = WASM_VECTOR_LEN;
         wasm.incensereplay_set_sources(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @returns {number}
+     */
+    stampCount() {
+        const ret = wasm.incensereplay_stampCount(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * @param {number} time
@@ -214,6 +230,15 @@ export class InkWorld {
     static crowded(seed, width, height, cx, cy, count) {
         const ret = wasm.inkworld_crowded(seed, width, height, cx, cy, count);
         return InkWorld.__wrap(ret);
+    }
+    /**
+     * 先收集煙絲，再展開。下一次展開或 WASM 記憶體成長後須重新取得視圖。
+     * @param {number} spacing
+     * @returns {number}
+     */
+    expandStamps(spacing) {
+        const ret = wasm.inkworld_expandStamps(this.__wbg_ptr, spacing);
+        return ret >>> 0;
     }
     /**
      * @returns {number}
@@ -348,6 +373,13 @@ export class InkWorld {
     spawnInterval() {
         const ret = wasm.inkworld_spawnInterval(this.__wbg_ptr);
         return ret;
+    }
+    /**
+     * @returns {number}
+     */
+    stampCount() {
+        const ret = wasm.inkworld_stampCount(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * 推進 `dt` 秒，並更新給 JavaScript 讀的資料。

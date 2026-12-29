@@ -60,3 +60,11 @@ export function drawIncensePoints(ctx, memory, ink, spacing){
   }
   ctx.restore();
 }
+
+// Rust 與上面的 JS 對照版使用同一把筆刷。展開可能讓 WASM 記憶體成長，
+// 要等展開後再取得 buffer，並在下一組煙源開始前保存這一組。
+export function appendIncenseStamps(sprites, memory, ink, spacing = 1.15){
+  const ptr = ink.expandStamps(spacing);
+  const data = new Float32Array(memory.buffer, ptr, ink.stampCount() * 4);
+  sprites.append(dab, data);
+}
