@@ -6,10 +6,12 @@
 
 mod incense;
 mod ink_raster;
+mod ribbon;
 mod scroll;
 
 use incense::PaintBuffer;
 use ink_core::{Area, Edge, INCENSE_HEIGHT, INCENSE_WIDTH, IncensePaintPoint, Node, Strand, World};
+use ribbon::{RIBBON_FIELDS, RibbonBuffer};
 use wasm_bindgen::prelude::*;
 
 /// 每縷墨煙在 `strands` 裡佔幾個數字，順序見 [`InkWorld::strands_ptr`]。
@@ -18,6 +20,11 @@ const STRAND_FIELDS: usize = 9;
 #[wasm_bindgen(js_name = strandFields)]
 pub fn strand_fields() -> usize {
     STRAND_FIELDS
+}
+
+#[wasm_bindgen(js_name = ribbonFields)]
+pub fn ribbon_fields() -> usize {
+    RIBBON_FIELDS
 }
 
 /// 給 JavaScript 操作的墨煙世界。
@@ -29,6 +36,7 @@ pub struct InkWorld {
     nodes: Vec<f32>,
     incense_points: Vec<IncensePaintPoint>,
     incense_paint: PaintBuffer,
+    ribbon: RibbonBuffer,
 }
 
 #[wasm_bindgen]
@@ -161,6 +169,25 @@ impl InkWorld {
         self.incense_paint.lengths.len()
     }
 
+    /// 整理成顯示卡用的煙帶，之後用 `ribbonPtr` 和 `ribbonLen` 讀取。
+    #[wasm_bindgen(js_name = collectRibbon)]
+    pub fn collect_ribbon(&mut self) {
+        self.ribbon.clear();
+        self.world
+            .paint_incense(&mut self.incense_points, |plume| self.ribbon.push(plume));
+    }
+
+    #[wasm_bindgen(js_name = ribbonPtr)]
+    pub fn ribbon_ptr(&self) -> *const f32 {
+        self.ribbon.ptr()
+    }
+
+    /// 節點數，每個節點有 `ribbonFields()` 個數字。
+    #[wasm_bindgen(js_name = ribbonLen)]
+    pub fn ribbon_len(&self) -> usize {
+        self.ribbon.len()
+    }
+
     /// 畫面上所有的墨煙，包含待辦化成的。
     pub fn total(&self) -> usize {
         self.world.strands().len()
@@ -209,6 +236,7 @@ impl InkWorld {
             nodes: Vec::new(),
             incense_points: Vec::new(),
             incense_paint: PaintBuffer::default(),
+            ribbon: RibbonBuffer::default(),
         };
         wrapped.export();
         wrapped

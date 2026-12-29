@@ -202,6 +202,12 @@ export class InkWorld {
         wasm.inkworld_collectIncense(this.__wbg_ptr);
     }
     /**
+     * 整理成顯示卡用的煙帶，之後用 `ribbonPtr` 和 `ribbonLen` 讀取。
+     */
+    collectRibbon() {
+        wasm.inkworld_collectRibbon(this.__wbg_ptr);
+    }
+    /**
      * 給效能頁用：一開始就有 `count` 縷墨煙。
      * @param {number} seed
      * @param {number} width
@@ -321,6 +327,21 @@ export class InkWorld {
      */
     resize(width, height, cx, cy) {
         wasm.inkworld_resize(this.__wbg_ptr, width, height, cx, cy);
+    }
+    /**
+     * 節點數，每個節點有 `ribbonFields()` 個數字。
+     * @returns {number}
+     */
+    ribbonLen() {
+        const ret = wasm.inkworld_ribbonLen(this.__wbg_ptr);
+        return ret >>> 0;
+    }
+    /**
+     * @returns {number}
+     */
+    ribbonPtr() {
+        const ret = wasm.inkworld_ribbonPtr(this.__wbg_ptr);
+        return ret >>> 0;
     }
     /**
      * @param {boolean} pressing
@@ -513,6 +534,14 @@ export function receiveSync(state, sent, reply) {
     } finally {
         wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
     }
+}
+
+/**
+ * @returns {number}
+ */
+export function ribbonFields() {
+    const ret = wasm.ribbonFields();
+    return ret >>> 0;
 }
 
 /**
