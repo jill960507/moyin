@@ -31,14 +31,16 @@ crate-type = ["cdylib", "rlib"]
 #[wasm_bindgen]
 pub struct InkWorld {
     world: World,
+    // ……
     strands: Vec<f32>,
     nodes: Vec<f32>,
+    // ……
 }
 ```
 
 `#[wasm_bindgen]` 貼在哪裡，工具就替它產生 JavaScript 可以用的版本。沒貼的，只有 Rust 看得到。
 
-`InkWorld` 把核心的 `World` 包起來，再多準備兩串數字，專門給 JavaScript 讀。
+`InkWorld` 把核心的 `World` 包起來，再多準備幾串數字，專門給 JavaScript 讀。
 
 方法也一樣：
 
@@ -63,8 +65,10 @@ pub fn set_pressing(&mut self, pressing: bool) {
 出處：[main.js](../js/main.js) 的 `start`
 
 ```js
-const world = new InkWorld(seed, area.w, area.h, area.cx, area.cy);
+const world = InkWorld.incense(seed, area.w, area.h, area.cx, area.cy);
 ```
+
+`InkWorld.incense` 對應 Rust 的 `InkWorld::incense`，會建立一個飄著線香墨煙的世界。Rust 的型別可以有好幾個用來建立的函式，名字自己取，`new` 只是最常見的一個。
 
 ## 共用記憶體，不要搬來搬去
 
@@ -92,6 +96,8 @@ pub fn nodes_len(&self) -> usize {
 const all = new Float32Array(memory.buffer, world.nodesPtr(), world.nodesLen());
 ```
 
+這一段讀的是待辦化成的煙。線香墨煙用另一塊資料，讀法相同，[第 11 章](11-gpu.md)會看到。
+
 ## 窗口會失效
 
 `Vec` 裝不下時，會搬到更大的地方；wasm 的記憶體也可能變大。這時舊的窗口就指到錯的地方，所以 JavaScript **每一格都要重新開窗口**。
@@ -117,18 +123,7 @@ self.nodes.clear();
 
 後來題字和太極換成水墨風格時也一樣，Rust 不用改。這就是核心不知道畫面長什麼樣子的好處。
 
-線香墨煙又往前一步：與其一格蓋幾萬個小墨點，不如先把連續幾個取樣點併成一段，再請顯示卡一次畫完。Rust 用 `windows(2)` 每次看相鄰的兩點，算出這一段有多少墨：
-
-出處：[ink-web/src/ribbon.rs](../../crates/ink-web/src/ribbon.rs) 的 `stamps_along`
-
-```rust
-for pair in points.windows(2) {
-    let (from, to) = (pair[0].sample.position, pair[1].sample.position);
-    // ……
-}
-```
-
-`windows(2)` 只是借來看，不會複製，也不用自己算 `i + 1`，所以不會讀過頭。
+再後來換成線香墨煙，要畫的墨點多了很多，這次就需要 Rust 幫忙先整理資料，再交給顯示卡。過程在[第 11 章](11-gpu.md)。
 
 寫任何程式都用得到這兩件事：
 
