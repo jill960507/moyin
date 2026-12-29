@@ -1,0 +1,42 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>墨煙效能診斷 · 靜心墨引</title>
+<style>
+*{box-sizing:border-box}body{background:#f7f4ec;color:#262c29;margin:0;font:16px/1.7 system-ui,sans-serif}
+main{max-width:960px;margin:5vh auto;padding:0 5vw 3em}h1,h2{font:600 2.2rem serif;letter-spacing:.1em;margin:.45em 0}h2{font-size:1.3rem}
+header{border-bottom:1px solid #b0afa4;margin-bottom:1.5em}small{color:#74604c;letter-spacing:.12em}
+form,.buttons{display:flex;gap:12px;flex-wrap:wrap;align-items:end}label{flex:1;min-width:130px}
+button,select,input{font:inherit;padding:10px;background:#fffdf8;color:inherit;border:1px solid #b0afa4;border-radius:6px;max-width:100%}
+input,select{width:100%}button{cursor:pointer}#start,#stop{background:#245249;color:white;border:0;padding:11px 22px}button:disabled{opacity:.4;cursor:default}
+aside{padding:1em;background:#eeebe0;margin:1.5em 0}#scrollbox{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:7px;text-align:right;border-bottom:1px solid #d3d0c8}
+iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#f7f4ec;z-index:2}
+#progress{position:fixed;top:4px;right:6px;background:#fffdf8eb;padding:5px 10px;z-index:3;font-size:13px;border-radius:6px}#stop{font-size:13px;padding:6px 12px}
+</style>
+<main>
+<header><small>靜心墨引　／　研究紀錄 16 · 25</small>
+<h1>墨煙效能診斷</h1><p id="env"></p></header>
+<form id="settings">
+<label>測試項目<select id="task">
+<option value="quick">快速比較 · 五版</option>
+<option value="sample">五版各五輪 · 六段取樣</option>
+<option value="full">五版各五輪 · 全程 1,800 幀</option>
+<option value="check">五版正確性 · 27 個畫面</option>
+<option value="control">D+ 分項消融 · 五輪</option>
+<option value="soak">D+ 記憶體 · 30 分鐘</option>
+</select></label>
+<label>起始煙量<select id="count"><option>42</option><option>7</option><option>62</option><option>5</option><option>14</option><option>28</option><option value="all">7、42、62</option></select></label>
+<label>設備備註<input id="device" maxlength="100" placeholder="機型、電源與刷新率"></label>
+<button id="start">開始測試</button>
+</form>
+<aside>請保持前景，勿旋轉或縮放。固定種子與畫質，62 縷含 20 縷待辦煙。快速比較只跑前 90 幀。全程五輪至少需數十分鐘。正確性測試需 HTTPS 或 localhost。結果僅保留在本頁，不會上傳。</aside>
+<h2>本次結果</h2>
+<p id="status" role="status">尚未測試</p>
+<div id="scrollbox"><table><thead><tr><th>輪次</th><th>煙量</th><th>版本</th><th>模式</th><th>CPU P50</th><th>CPU P95</th><th>rAF P50</th><th>rAF P95</th><th>WASM MiB</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>單位為毫秒。CPU 為主執行緒呼叫牆鐘時間，rAF 為相鄰回呼間隔。GPU 完成、實際呈現、可見牽引延遲與煙霧額外記憶體均為 N/A。</p>
+<div class="buttons"><button id="json" disabled>原始 JSON</button><button id="csv" disabled>摘要 CSV</button></div>
+<details><summary>版本、模式與判定方式</summary>
+<p>main 6f696c7、B 73de22b、C 5b0b38e、D 36b19e9、D+ b737339。快照重用正式首頁的版面、單世界、筆刷與墨心。停用同步、待辦持久化、降階及閒置，以固定 60 Hz 模擬隔離比較。</p>
+<p>A 完整繪圖，B 只生成批次及畫心，C 只模擬及畫心，D 預錄狀態只畫心，E 固定世界重畫，F 固定已畫煙層，G 紙底與介面，T 略過待辦繪圖。62 縷消融只比較 A 和 T。</p>
+<p>每輪按 rAF P95 初篩 60 或 30 Hz 預算。各版同場景比對初始條件和計數。正確性另比煙絲欄位及煙層、紙底合成摘要。完整驗收還需要實機追蹤與可見輸入反應。</p></details></main>
+<div id="progress" hidden><span id="label"></span> <button id="stop">停止</button></div>
+<script type="module" src="audit.js"></script></html>

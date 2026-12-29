@@ -1,0 +1,3 @@
+screen Canvas2D + WASM　390 × 844　DPR 2
+status 完成 5 組。rAF P95 超過 16.67 ms 的有 5 組，超過 33.33 ms 的有 5 組。
+OK
