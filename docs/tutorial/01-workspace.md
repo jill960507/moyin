@@ -52,7 +52,7 @@ scroll-types.workspace = true
 出處：[ink-desktop/src/main.rs](../../crates/ink-desktop/src/main.rs) 開頭
 
 ```rust
-use ink_core::{Area, Edge, Node, World};
+use ink_core::{Area, Edge, INCENSE_HEIGHT, Node, World};
 ```
 
 名稱裡的 `-` 在程式裡要寫成 `_`，所以 `ink-core` 變成 `ink_core`。

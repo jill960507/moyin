@@ -2,6 +2,8 @@
 
 [目錄](README.md)
 
+這一章講網頁版怎麼畫煙，最後再看桌面版。
+
 線香墨煙一開始是這樣畫的：沿著煙絲蓋上很多半透明的小墨點，像用印章慢慢疊出濃淡。42 縷煙一格要蓋幾萬個，全部由處理器一點一點算。
 
 在一台筆電（顯示卡是 Iris Xe）上量，光是畫煙就要約 20 毫秒。每秒 60 格的話，一格只有 16.7 毫秒，所以畫面會變慢。
@@ -128,9 +130,36 @@ assert_eq!(stamps, expected);
 
 原本的畫法也是 Rust 寫的，在 [ink_raster.rs](../../crates/ink-web/src/ink_raster.rs)。它被留下來當**備援**，煙怎麼動則兩邊共用。
 
+## 桌面版：還是蓋墨點，但整批交出去
+
+桌面版沒有用上面的煙帶，仍然一筆一筆蓋墨點。它先把每一筆放進一個清單，最多 768 筆，滿了就一次交給顯示卡：
+
+出處：[incense_paint.rs](../../crates/ink-desktop/src/incense_paint.rs) 的 `IncensePainter::draw`
+
+```rust
+if self.batch.vertices.len() == STAMPS_PER_MESH * 4 {
+    flush(&mut self.batch);
+}
+```
+
+一筆是一個四邊形，有 4 個角，所以乘以 4。這叫**批次**：一次送一車，比一件一件送省事。
+
+煙多的時候，還會改用較低的解析度來畫：
+
+出處：[paint.rs](../../crates/ink-desktop/src/paint.rs) 的 `Painter::draw_smoke`
+
+```rust
+self.reduced_smoke =
+    count >= REDUCE_SMOKE_AT || (self.reduced_smoke && count > RESTORE_SMOKE_AT);
+```
+
+到 18 縷就降低，要少到 14 縷才恢復。為什麼不都用 18？因為煙的數量如果在 17 和 18 之間來回，畫面就會一直忽清楚忽模糊。兩個門檻分開，就不會反覆切換。冷氣也是這樣，不會為了差一點點溫度就一直開開關關。
+
+桌面版的新畫法還沒有在 Windows 實機上測過。
+
 ## 結果
 
-42 縷煙，每格畫煙的時間：
+這是網頁版的數字。42 縷煙，每格畫煙的時間：
 
 - 筆電（Iris Xe）：20.27 降到 2.72 毫秒，整頁從每秒 41 格回到 60 格。
 - iPhone：4.72 降到 1.70 毫秒，本來就有每秒 60 格。
