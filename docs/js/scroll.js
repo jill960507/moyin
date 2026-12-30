@@ -193,6 +193,13 @@ export function createScroll({canRelease, onRelease}){
   // 同一個瀏覽器的另一個分頁改了待辦就跟著換，否則這一頁下次存檔會蓋掉那邊新增的。
   window.addEventListener('storage', e => { if (e.key === STORE_KEY && e.newValue) show(load()); });
 
-  const setState = state => { show(state); store(); };
+  /**
+   * 換成同步後的樣子並存檔。內容沒變就不存：別的分頁剛寫入的內容，這一頁要晚一點才讀得到，
+   * 這時把舊的內容再存一次，就會蓋掉那邊新增的待辦。
+   */
+  function setState(state){
+    if (JSON.stringify(state) === JSON.stringify(getState())) return;
+    show(state); store();
+  }
   return {clearDone, getState, setState, toast, onChange: handler => { onChange = handler; }};
 }
