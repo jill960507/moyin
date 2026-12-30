@@ -33,6 +33,27 @@ async function remove(page, text) {
   await item(page, text).locator('.del').click();
 }
 
+/**
+ * 在 `a` 的瀏覽器打開第二頁，讓它在開始同步時停住一秒，`a` 趁這時新增一筆。
+ *
+ * 分頁各在不同的程序，別頁寫入的內容要晚一點才讀得到。停住只是把這個空檔拉長，
+ * 不然要碰運氣才會遇到。
+ */
+async function openWhileAdding(open, a, text) {
+  await a.context().addInitScript(() => {
+    navigator.locks.request = async (_, work) => {
+      console.log('第二頁停住');
+      for (const end = Date.now() + 1000; Date.now() < end;);
+      return work();
+    };
+  });
+  const added = a.context().waitForEvent('page')
+    .then(b => b.waitForEvent('console', message => message.text() === '第二頁停住'))
+    .then(() => add(a, text));
+  const [b] = await Promise.all([open({ sameBrowser: a }), added]);
+  return b;
+}
+
 /** 每個測試拿到 `open(設定)`，每次呼叫都像一台新的裝置，localStorage 各自獨立。 */
 const TESTS = {
   async 沒有後端時照常能用而且不會一直連線({ open }) {
@@ -141,6 +162,13 @@ const TESTS = {
     await comeBack(a);
     await a.reload();
     await waitTodos(a, [DEFAULTS[1], '甲', '乙']);
+  },
+  async 打開第二個分頁時不會蓋掉剛新增的待辦({ open }) {
+    const a = await open();
+    const b = await openWhileAdding(open, a, '甲');
+    for (const page of [a, b]) await waitTodos(page, [...DEFAULTS, '甲']);
+    await a.reload();
+    await waitTodos(a, [...DEFAULTS, '甲']);
   },
   async 原版格式的待辦會帶過來({ open, backend }) {
     await backend.start();
